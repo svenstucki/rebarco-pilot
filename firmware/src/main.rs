@@ -6,6 +6,8 @@
 //! - **MIDI**: connects to a BLE-MIDI keyboard and turns its input into
 //!   light. The strip shows the link state while not connected.
 //! - **Demos**: the stand-alone sample animations.
+//! - **Web**: the strip is a BLE GATT server for the web page in `web/`:
+//!   scenes with parameters, or raw pixels streamed from the browser.
 //!
 //! BLE keeps running in the background in every mode.
 
@@ -18,11 +20,13 @@ mod ble;
 mod midi;
 mod show;
 mod status_led;
+mod web;
 
 use defmt::{info, warn};
 use defmt_rtt as _;
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Ticker};
+use embassy_futures::select::select;
+use embassy_time::{Duration, Instant, Ticker};
 use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
@@ -46,21 +50,32 @@ use status_led::StatusLed;
 enum Mode {
     Midi,
     Demo(Animation),
+    Web,
 }
 
 impl Mode {
+    /// Button order; the rotary switch position indexes it (wrapping).
+    const ALL: [Mode; 5] = [
+        Mode::Midi,
+        Mode::Demo(Animation::Rainbow),
+        Mode::Demo(Animation::Comet),
+        Mode::Demo(Animation::Breathe),
+        Mode::Web,
+    ];
+
     fn from_switch(pos: usize) -> Self {
-        match pos {
-            0 => Mode::Midi,
-            n => Mode::Demo(Animation::from_index(n - 1)),
-        }
+        Self::ALL[pos % Self::ALL.len()]
     }
 
     fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+
+    fn ble_role(self) -> ble::Role {
         match self {
-            Mode::Midi => Mode::Demo(Animation::ALL[0]),
-            Mode::Demo(a) if a == *Animation::ALL.last().unwrap() => Mode::Midi,
-            Mode::Demo(a) => Mode::Demo(a.next()),
+            Mode::Web => ble::Role::Peripheral,
+            _ => ble::Role::Central,
         }
     }
 }
@@ -134,24 +149,31 @@ async fn main(spawner: Spawner) -> ! {
     let de = Output::new(p.GPIO20, Level::Low, OutputConfig::default());
     let mut strip = Barco::new(tx, de);
 
-    // --- BLE MIDI ----------------------------------------------------------
-    spawner.spawn(ble::ble_task(p.BT).unwrap());
-
     // --- Main loop ---------------------------------------------------------
     let mut mode = Mode::from_switch(mode);
     info!("Mode: {}", mode);
+
+    // --- BLE ---------------------------------------------------------------
+    ble::set_role(mode.ble_role());
+    spawner.spawn(ble::ble_task(p.BT).unwrap());
 
     let mut show = Show::new();
     let mut frame = [Rgb::BLACK; LEDS];
     let mut ticker = Ticker::every(FRAME);
     let mut tick: u32 = 0;
     let mut was_pressed = false;
+    let mut last_press = Instant::now();
+    let mut scene_clock = web::SceneClock::default();
 
     loop {
         // Edge-detect the button once per frame; 20 ms polling debounces it.
+        // In web streaming the loop runs faster than 50 fps, so also
+        // ignore presses within 200 ms of the last one.
         let pressed = button.is_low();
-        if pressed && !was_pressed {
+        if pressed && !was_pressed && last_press.elapsed() > Duration::from_millis(200) {
+            last_press = Instant::now();
             mode = mode.next();
+            ble::set_role(mode.ble_role());
             tick = 0; // start each animation from its beginning
             info!("Mode: {}", mode);
         }
@@ -174,12 +196,32 @@ async fn main(spawner: Spawner) -> ! {
                 anim.render(tick, &mut frame);
                 status.set(anim.status_colour());
             }
+            Mode::Web => {
+                status.set(web::status_colour(ble::link()));
+                if !web::streaming() {
+                    web::render_scene(&mut scene_clock, &mut frame);
+                } else if !web::take_frame(&mut frame) {
+                    // No new streamed frame: the strip keeps the last one.
+                    ticker_or_frame(&mut ticker, mode).await;
+                    continue;
+                }
+            }
         }
         if let Err(e) = strip.send(&frame).await {
             warn!("RS485 send failed: {}", e);
         }
 
         tick = tick.wrapping_add(1);
+        ticker_or_frame(&mut ticker, mode).await;
+    }
+}
+
+/// Wait for the next frame tick, or in web streaming for a new frame,
+/// whichever comes first.
+async fn ticker_or_frame(ticker: &mut Ticker, mode: Mode) {
+    if mode == Mode::Web && web::streaming() {
+        select(ticker.next(), web::FRAME_READY.wait()).await;
+    } else {
         ticker.next().await;
     }
 }

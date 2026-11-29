@@ -24,6 +24,7 @@ esp-alloc = { version = "0.11.0", features = ["esp32c6"] }
 esp-radio = { version = "1.0.0-beta.1", features = ["esp32c6", "ble", "defmt", "unstable"] }
 trouble-host = { version = "0.7.0", features = ["central", "gatt", "scan", "defmt", "default-packet-pool-mtu-255", "gatt-client-notification-queue-size-16"] }
 bt-hci = { version = "0.9", features = ["defmt"] }
+static_cell = "2.1"  # needed by trouble-host's #[gatt_server] macro
 embassy-sync = "0.8"
 embassy-futures = "0.1"
 

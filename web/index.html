@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReBarco</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #fff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e0db;
+    --accent: #0a7d76; --accent-text: #fff; --warn: #b4441c; --good: #227a3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --panel: #1e1e21; --text: #ececee; --muted: #9a9aa2; --line: #303036;
+      --accent: #2bb3a8; --accent-text: #0b1716; --warn: #f08a5d; --good: #6fcf86;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; flex: 1; }
+  h2 { font-size: 15px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+           border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
+  .dot.on { background: var(--good); }
+  .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin-bottom: 16px; }
+  .row { display: grid; grid-template-columns: 110px 1fr 64px; align-items: center; gap: 10px; margin: 10px 0; }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=color] { width: 56px; height: 32px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 0; }
+  select { font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+  .swatches button { width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .bad { color: var(--warn); }
+  .ok { color: var(--good); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .note { color: var(--muted); font-size: 13px; }
+  #log { font: 12px/1.4 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; max-height: 140px; overflow: auto; margin: 0; }
+  #strip { width: 100%; height: 14px; display: block; border-radius: 4px; background: #000; margin-top: 12px; }
+  @media (max-width: 480px) { .row { grid-template-columns: 84px 1fr 52px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ReBarco</h1>
+    <span id="state"><span class="dot"></span>Not connected</span>
+    <button id="connect" class="primary">Connect</button>
+  </header>
+
+  <p id="unsupported" class="note bad" hidden>
+    This browser has no Web Bluetooth. Use Chrome or Edge on desktop or Android,
+    and open the page from localhost or https.
+  </p>
+
+  <section id="scene-panel">
+    <h2>Scene</h2>
+    <div class="scenes" id="scenes"></div>
+    <div class="row">
+      <label>Colour</label>
+      <div class="swatches" id="swatches">
+        <input type="color" id="colour" value="#ff5000" aria-label="Custom colour">
+      </div>
+      <span></span>
+    </div>
+    <div class="row">
+      <label for="brightness">Brightness</label>
+      <input type="range" id="brightness" min="0" max="255" value="160">
+      <output id="brightness-out"></output>
+    </div>
+    <div class="row">
+      <label for="speed">Speed</label>
+      <input type="range" id="speed" min="0" max="8" step="0.25" value="1">
+      <output id="speed-out"></output>
+    </div>
+    <p class="note">Colour applies to Solid and Pulse. Brightness and speed apply to every scene.</p>
+  </section>
+
+  <section>
+    <details id="test-panel">
+      <summary>Speed test (raw pixel stream)</summary>
+      <p class="note">
+        Streams a dot that moves one LED per frame. If frames get lost the dot jumps
+        instead of gliding. Raise the rate until the strip's numbers fall behind.
+      </p>
+      <div class="row">
+        <label for="fps">Rate</label>
+        <input type="range" id="fps" min="5" max="150" step="5" value="30">
+        <output id="fps-out"></output>
+      </div>
+      <div class="row">
+        <label for="chunk">Chunk size</label>
+        <select id="chunk">
+          <option value="56">56 px (2 writes per frame, 170 B)</option>
+          <option value="28">28 px (4 writes, 86 B)</option>
+          <option value="6">6 px (19 writes, 20 B, any MTU)</option>
+        </select>
+        <span></span>
+      </div>
+      <div class="controls">
+        <button id="test-start" class="primary" disabled>Start</button>
+        <button id="test-ramp" disabled>Find the limit</button>
+        <button id="test-stop" disabled>Stop</button>
+        <span id="ramp-result" class="note"></span>
+      </div>
+      <canvas id="strip" width="112" height="1" aria-label="Preview of the frame being sent"></canvas>
+      <div class="stats">
+        <div class="stat"><b id="s-sent">–</b><span>sent by page (fps)</span></div>
+        <div class="stat"><b id="s-late">–</b><span>skipped by page (fps)</span></div>
+        <div class="stat"><b id="s-rx">–</b><span>received by strip (fps)</span></div>
+        <div class="stat"><b id="s-shown">–</b><span>shown on strip (fps)</span></div>
+        <div class="stat"><b id="s-gaps">–</b><span>lost in transit (total)</span></div>
+        <div class="stat"><b id="s-over">–</b><span>replaced before shown (total)</span></div>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <details id="link-panel">
+      <summary>Connection</summary>
+      <div class="stats">
+        <div class="stat"><b id="l-interval">–</b><span>connection interval</span></div>
+        <div class="stat"><b id="l-mtu">–</b><span>ATT MTU (max write = MTU − 3)</span></div>
+        <div class="stat"><b id="l-dle">–</b><span>radio packet payload (bytes)</span></div>
+        <div class="stat"><b id="l-phy">–</b><span>PHY (tx / rx)</span></div>
+        <div class="stat"><b id="l-latency">–</b><span>latency / timeout</span></div>
+      </div>
+      <p class="note">As negotiated with this browser. Web Bluetooth can't read these, so the
+        strip reports them. The operating system picks the interval; the strip asks for 7.5–15 ms.</p>
+    </details>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+"use strict";
+const SERVICE = "52eb0001-7a6f-4b1c-9c3e-6e4152434f00";
+const CONTROL = "52eb0002-7a6f-4b1c-9c3e-6e4152434f00";
+const PIXELS  = "52eb0003-7a6f-4b1c-9c3e-6e4152434f00";
+const STATS   = "52eb0004-7a6f-4b1c-9c3e-6e4152434f00";
+const LINK    = "52eb0005-7a6f-4b1c-9c3e-6e4152434f00";
+const LEDS = 112;
+
+const SCENES = [
+  [0, "Off"], [1, "Solid"], [2, "Pulse"], [3, "Rainbow"],
+];
+const SWATCHES = ["#ff0000", "#ff8c00", "#ffd000", "#00ff00", "#00c8ff", "#0000ff", "#ff00a0", "#ffffff"];
+
+const $ = id => document.getElementById(id);
+const log = msg => {
+  const t = new Date().toLocaleTimeString();
+  $("log").textContent = `${t}  ${msg}\n` + $("log").textContent;
+};
+
+// --- Settings, remembered per browser -------------------------------------
+const settings = { scene: 3, colour: "#ff5000", brightness: 160, speed: 1 };
+try { Object.assign(settings, JSON.parse(localStorage.getItem("rebarco") || "{}")); } catch {}
+if (!SCENES.some(([id]) => id === settings.scene)) settings.scene = 3;
+const save = () => { try { localStorage.setItem("rebarco", JSON.stringify(settings)); } catch {} };
+
+// --- Connection -----------------------------------------------------------
+let device, chars = {};
+const connected = () => !!(device && device.gatt.connected && chars.control);
+
+function setState() {
+  const on = connected();
+  $("state").innerHTML = `<span class="dot${on ? " on" : ""}"></span>` +
+    (on ? `Connected to ${device.name || "ReBarco"}` : "Not connected");
+  $("connect").textContent = on ? "Disconnect" : "Connect";
+  $("connect").classList.toggle("primary", !on);
+  for (const id of ["test-start", "test-ramp"]) $(id).disabled = !on || testing;
+  $("test-stop").disabled = !testing;
+}
+
+async function connect() {
+  if (connected()) { stopTest(); device.gatt.disconnect(); return; }
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [SERVICE] }, { name: "ReBarco" }],
+      optionalServices: [SERVICE],
+    });
+  } catch (e) {
+    // NotFoundError here just means the chooser was cancelled.
+    if (e.name !== "NotFoundError") log(`Connect failed: ${e.message}`);
+    return;
+  }
+  try {
+    device.addEventListener("gattserverdisconnected", () => {
+      chars = {}; stopTest(); setState(); log("Disconnected");
+    });
+    log(`Connecting to ${device.name || device.id}…`);
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SERVICE);
+    chars.control = await svc.getCharacteristic(CONTROL);
+    chars.pixels = await svc.getCharacteristic(PIXELS);
+    chars.stats = await svc.getCharacteristic(STATS);
+    chars.stats.addEventListener("characteristicvaluechanged", e => onStats(e.target.value));
+    await chars.stats.startNotifications();
+    try {
+      chars.link = await svc.getCharacteristic(LINK);
+      chars.link.addEventListener("characteristicvaluechanged", e => onLink(e.target.value));
+      await chars.link.startNotifications();
+      onLink(await chars.link.readValue());
+    } catch (e) {
+      // Older firmware, or the OS still has the old service layout cached.
+      log(`No connection info (${e.message}). Turning Bluetooth off and on clears the browser's cached services.`);
+    }
+    log("Connected");
+    setState();
+    await sendControl();
+  } catch (e) {
+    log(`Connect failed: ${e.name}: ${e.message}`);
+    if (device.gatt.connected) device.gatt.disconnect();
+    setState();
+  }
+}
+
+// --- Scene control ----------------------------------------------------------
+function controlBytes() {
+  const c = settings.colour;
+  const rgb = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const speed = Math.min(255, Math.round(settings.speed * 16));
+  return new Uint8Array([settings.scene, ...rgb, settings.brightness, speed]);
+}
+
+// Coalesce slider drags: at most one write in flight, the newest wins.
+let controlBusy = false, controlAgain = false;
+async function sendControl() {
+  save();
+  if (!connected() || testing) return;
+  if (controlBusy) { controlAgain = true; return; }
+  controlBusy = true;
+  try {
+    do {
+      controlAgain = false;
+      await chars.control.writeValueWithResponse(controlBytes());
+    } while (controlAgain);
+  } catch (e) {
+    log(`Control write failed: ${e.message}`);
+  } finally {
+    controlBusy = false;
+  }
+}
+
+function buildSceneUi() {
+  const box = $("scenes");
+  for (const [id, name] of SCENES) {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.dataset.scene = id;
+    b.addEventListener("click", () => { settings.scene = id; renderScene(); sendControl(); });
+    box.append(b);
+  }
+  const sw = $("swatches");
+  for (const c of SWATCHES) {
+    const b = document.createElement("button");
+    b.style.background = c;
+    b.title = c;
+    b.setAttribute("aria-label", `Colour ${c}`);
+    b.addEventListener("click", () => { settings.colour = c; $("colour").value = c; sendControl(); });
+    sw.insertBefore(b, $("colour"));
+  }
+  $("colour").value = settings.colour;
+  $("colour").addEventListener("input", e => { settings.colour = e.target.value; sendControl(); });
+  $("brightness").value = settings.brightness;
+  $("brightness").addEventListener("input", e => { settings.brightness = +e.target.value; renderScene(); sendControl(); });
+  $("speed").value = settings.speed;
+  $("speed").addEventListener("input", e => { settings.speed = +e.target.value; renderScene(); sendControl(); });
+  renderScene();
+}
+
+function renderScene() {
+  for (const b of $("scenes").children) b.setAttribute("aria-pressed", +b.dataset.scene === settings.scene);
+  $("brightness-out").textContent = Math.round(settings.brightness / 2.55) + " %";
+  $("speed-out").textContent = settings.speed + "×";
+}
+
+// --- Speed test -------------------------------------------------------------
+let testing = false, seq = 0, sentFrames = 0, skippedFrames = 0;
+let ramp = null;
+
+$("fps").addEventListener("input", () => { $("fps-out").textContent = $("fps").value; });
+$("fps-out").textContent = $("fps").value;
+
+function testFrame(n) {
+  // A dot with a short tail, one LED per frame; the colour changes each lap.
+  const px = new Uint8Array(LEDS * 3);
+  const head = n % LEDS;
+  const hue = Math.floor(n / LEDS) * 0.37 % 1;
+  const [r, g, b] = hsv(hue);
+  for (let k = 0; k < 6; k++) {
+    const i = (head - k + LEDS) % LEDS;
+    const f = k === 0 ? 1 : 0.35 / k;
+    px[i * 3] = r * f; px[i * 3 + 1] = g * f; px[i * 3 + 2] = b * f;
+  }
+  return px;
+}
+
+function hsv(h) {
+  const i = Math.floor(h * 6), f = h * 6 - i, q = 1 - f;
+  const v = [[1, f, 0], [q, 1, 0], [0, 1, f], [0, q, 1], [f, 0, 1], [1, 0, q]][i % 6];
+  return v.map(x => Math.round(x * 255));
+}
+
+function preview(px) {
+  const ctx = $("strip").getContext("2d");
+  const img = ctx.createImageData(LEDS, 1);
+  for (let i = 0; i < LEDS; i++) {
+    img.data.set([px[i * 3], px[i * 3 + 1], px[i * 3 + 2], 255], i * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+async function sendFrame(px, chunkPx) {
+  const s = seq & 0xff;
+  for (let start = 0; start < LEDS; start += chunkPx) {
+    const n = Math.min(chunkPx, LEDS - start);
+    const buf = new Uint8Array(2 + n * 3);
+    buf[0] = s; buf[1] = start;
+    buf.set(px.subarray(start * 3, (start + n) * 3), 2);
+    await chars.pixels.writeValueWithoutResponse(buf);
+  }
+  seq++;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function runTest() {
+  testing = true; setState();
+  seq = 0; sentFrames = 0; skippedFrames = 0; snaps = [];
+  await chars.stats.writeValueWithResponse(new Uint8Array([0])); // reset counters
+  const chunkPx = +$("chunk").value;
+  let next = performance.now();
+  while (testing && connected()) {
+    const interval = 1000 / +$("fps").value;
+    const wait = next - performance.now();
+    if (wait > 0) await sleep(wait);
+    const px = testFrame(seq);
+    try {
+      await sendFrame(px, chunkPx);
+      sentFrames++;
+    } catch (e) {
+      log(`Pixel write failed: ${e.message}`);
+      break;
+    }
+    preview(px);
+    next += interval;
+    const now = performance.now();
+    if (now - next > interval) {
+      // Couldn't keep up: skip the missed slots instead of bursting.
+      const missed = Math.floor((now - next) / interval);
+      skippedFrames += missed;
+      next += missed * interval;
+    }
+  }
+  testing = false; setState();
+}
+
+function startTest() { if (!testing && connected()) runTest(); }
+
+function stopTest() {
+  const was = testing;
+  testing = false;
+  ramp = null;
+  setState();
+  // Hand the strip back to the scene.
+  if (was) setTimeout(sendControl, 100);
+}
+
+// Ramp: +5 fps every 3 s while the whole chain keeps up.
+// Each step is judged on its totals, not on a 0.5 s rate: at low rates one
+// frame in flight between two counter readings already looks like 10 % loss.
+const STEP_MS = 3000;
+function startRamp() {
+  $("fps").value = 10; $("fps-out").textContent = "10";
+  $("ramp-result").textContent = "Ramping…";
+  ramp = { best: 0, start: null, misses: 0 };
+  startTest();
+}
+
+function rampStep(snap) {
+  if (!ramp.start) { ramp.start = snap; return; }
+  if (snap.t - ramp.start.t < STEP_MS) return;
+  const a = ramp.start, d = k => snap[k] - a[k];
+  const dt = (snap.t - a.t) / 1000;
+  const target = +$("fps").value;
+  // Tolerate a couple of frames in flight between page and strip.
+  const keptUp = d("skipped") <= 1 && d("sent") / dt >= 0.9 * target;
+  const arrived = d("gaps") === 0 && d("rx") >= d("sent") - 2;
+  const shown = d("over") === 0 && d("shown") >= d("rx") - 2;
+  const ok = keptUp && arrived && shown;
+  if (!ok) {
+    const why = !keptUp ? "page/radio couldn't send fast enough"
+      : !arrived ? "frames lost in transit" : "strip didn't show every frame";
+    log(`Step ${target} fps failed: ${why} (sent ${d("sent")}, skipped ${d("skipped")}, ` +
+        `received ${d("rx")}, lost ${d("gaps")}, shown ${d("shown")}, replaced ${d("over")})`);
+    ramp.start = snap;
+    if (++ramp.misses >= 2) finishRamp(`${why} at ${target} fps`);
+    return;
+  }
+  ramp.best = target; ramp.misses = 0;
+  if (target >= +$("fps").max) return finishRamp("reached the maximum");
+  $("fps").value = target + 5; $("fps-out").textContent = target + 5;
+  ramp.start = snap;
+}
+
+function finishRamp(why) {
+  const best = ramp.best;
+  $("ramp-result").textContent = `Limit ≈ ${best} fps (${why}).`;
+  log(`Speed test: ${best} fps sustained, ${why}, chunk ${$("chunk").value} px`);
+  $("fps").value = best || 10; $("fps-out").textContent = $("fps").value;
+  stopTest();
+}
+
+// --- Stats from the strip ---------------------------------------------------
+// Counter snapshots (strip counters plus the page's own at the same moment).
+// Rates are shown over the last ~2.5 s to smooth out frames in flight.
+let snaps = [];
+function onStats(view) {
+  const [rx, gaps, shown, over] = [0, 1, 2, 3].map(i => view.getUint32(i * 4, true));
+  if (!testing) { snaps = []; return; }
+  const snap = { t: performance.now(), rx, gaps, shown, over, sent: sentFrames, skipped: skippedFrames };
+  snaps.push(snap);
+  if (snaps.length > 6) snaps.shift();
+  if (ramp) rampStep(snap);
+  if (snaps.length < 2) return;
+  const a = snaps[0], dt = (snap.t - a.t) / 1000, rate = k => (snap[k] - a[k]) / dt;
+  const sent = rate("sent"), r = { sent, late: rate("skipped"), rx: rate("rx"), shown: rate("shown") };
+  const target = +$("fps").value;
+  const fmt = (id, val, good) => {
+    $(id).textContent = val.toFixed(1);
+    $(id).className = good ? "ok" : "bad";
+  };
+  fmt("s-sent", r.sent, r.sent >= 0.9 * target);
+  fmt("s-late", r.late, r.late < 0.5);
+  fmt("s-rx", r.rx, r.rx >= 0.9 * sent);
+  fmt("s-shown", r.shown, r.shown >= 0.9 * sent);
+  $("s-gaps").textContent = gaps; $("s-gaps").className = gaps ? "bad" : "ok";
+  $("s-over").textContent = over; $("s-over").className = over ? "bad" : "ok";
+}
+
+// --- Link parameters reported by the strip -----------------------------------
+function onLink(view) {
+  if (view.byteLength < 14) return;
+  const interval = view.getUint32(0, true) / 1000;
+  const mtu = view.getUint16(8, true);
+  const phy = p => ({ 1: "1M", 2: "2M", 3: "Coded" })[p] || p;
+  $("l-interval").textContent = interval ? `${interval} ms` : "–";
+  $("l-mtu").textContent = mtu || "–";
+  $("l-dle").textContent = view.getUint16(12, true);
+  $("l-phy").textContent = `${phy(view.getUint8(10))} / ${phy(view.getUint8(11))}`;
+  $("l-latency").textContent = `${view.getUint16(4, true)} / ${view.getUint16(6, true)} ms`;
+  // A 56 px chunk is 170 bytes and needs MTU ≥ 173.
+  if (mtu && mtu < 173) log(`ATT MTU is ${mtu}: use a smaller chunk size (max ${Math.floor((mtu - 5) / 3)} px).`);
+}
+
+// --- Wire up ------------------------------------------------------------------
+if (!navigator.bluetooth) {
+  $("unsupported").hidden = false;
+  $("connect").disabled = true;
+}
+$("connect").addEventListener("click", connect);
+$("test-start").addEventListener("click", startTest);
+$("test-ramp").addEventListener("click", startRamp);
+$("test-stop").addEventListener("click", stopTest);
+buildSceneUi();
+setState();
+</script>
+</body>
+</html>

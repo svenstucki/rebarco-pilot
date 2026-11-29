@@ -1,8 +1,13 @@
-//! BLE central: finds a BLE-MIDI keyboard, connects, subscribes to the MIDI
-//! characteristic and forwards decoded events.
+//! BLE, in one of two roles:
 //!
-//! The current link state is published in [`LINK`]; MIDI events go to
-//! [`EVENTS`]. After a disconnect (or any failure) it goes back to scanning.
+//! - **Central** (MIDI and demo modes): finds a BLE-MIDI keyboard, connects,
+//!   subscribes to the MIDI characteristic and forwards decoded events. After
+//!   a disconnect (or any failure) it goes back to scanning.
+//! - **Peripheral** (web mode): a GATT server for the web page, see
+//!   [`crate::web`].
+//!
+//! The current link state is published via [`link`]; MIDI events go to
+//! [`EVENTS`]. [`set_role`] switches roles; the running one is dropped.
 
 use core::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 
@@ -16,6 +21,7 @@ use esp_radio::ble::controller::BleConnector;
 use trouble_host::prelude::*;
 
 use crate::midi::{BleMidiParser, MidiEvent};
+use crate::web;
 
 /// BLE-MIDI service 03B80E5A-EDE8-4B33-A751-6CE34EC4C700, little-endian.
 const MIDI_SERVICE: [u8; 16] = [
@@ -73,7 +79,7 @@ pub fn link() -> Link {
     Link::from_u8(LINK_STATE.load(Relaxed))
 }
 
-fn set_link(l: Link) {
+pub(crate) fn set_link(l: Link) {
     if LINK_STATE.swap(l as u8, Relaxed) != l as u8 {
         info!("BLE link: {}", l);
     }
@@ -89,7 +95,28 @@ static SCANNING: AtomicBool = AtomicBool::new(false);
 const CONNECTIONS_MAX: usize = 1;
 const L2CAP_CHANNELS_MAX: usize = 2; // signalling + ATT
 
-type Ctrl = ExternalController<BleConnector<'static>, 20>;
+pub(crate) type Ctrl = ExternalController<BleConnector<'static>, 20>;
+
+#[derive(Clone, Copy, PartialEq, Eq, defmt::Format)]
+pub enum Role {
+    Central = 0,
+    Peripheral = 1,
+}
+
+static ROLE: AtomicU8 = AtomicU8::new(Role::Central as u8);
+static ROLE_CHANGED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+/// Pick the BLE role. Takes effect immediately; any connection in the old
+/// role is dropped.
+pub fn set_role(r: Role) {
+    if ROLE.swap(r as u8, Relaxed) != r as u8 {
+        ROLE_CHANGED.signal(());
+    }
+}
+
+fn role() -> Role {
+    if ROLE.load(Relaxed) == Role::Peripheral as u8 { Role::Peripheral } else { Role::Central }
+}
 
 #[embassy_executor::task]
 pub async fn ble_task(bt: BT<'static>) {
@@ -109,9 +136,37 @@ pub async fn ble_task(bt: BT<'static>) {
         .set_random_address(Address::random(OWN_ADDRESS))
         .build();
     let mut runner = stack.runner();
-    let central = stack.central();
+    let server = match web::Server::new_with_config(GapConfig::Peripheral(PeripheralConfig {
+        name: "ReBarco",
+        appearance: &appearance::light_fixtures::GENERIC_LIGHT_FIXTURES,
+    })) {
+        Ok(s) => s,
+        Err(e) => {
+            warn!("GATT server init failed: {}", e);
+            set_link(Link::Lost);
+            return;
+        }
+    };
 
-    let _ = select(runner.run_with_handler(&AdvFilter), central_loop(&stack, central)).await;
+    let roles = async {
+        loop {
+            ROLE_CHANGED.reset();
+            let r = role();
+            info!("BLE role: {}", r);
+            match r {
+                Role::Central => {
+                    let _ = select(central_loop(&stack, stack.central()), ROLE_CHANGED.wait()).await;
+                    SCANNING.store(false, Relaxed);
+                }
+                Role::Peripheral => {
+                    let _ = select(web::peripheral_loop(&stack, &server), ROLE_CHANGED.wait()).await;
+                }
+            }
+            // Let the controller settle after dropping the old role.
+            Timer::after(Duration::from_millis(200)).await;
+        }
+    };
+    let _ = select(runner.run_with_handler(&AdvFilter), roles).await;
     warn!("BLE host stopped");
     set_link(Link::Lost);
 }

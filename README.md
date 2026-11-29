@@ -13,14 +13,33 @@ turns what you play into light. It also has a few stand-alone demo animations.
 ## Modes
 
 The rotary switch selects the mode at boot. The button (GPIO9) cycles
-MIDI → the three demos → MIDI. BLE stays connected in every mode.
+MIDI → the three demos → Web → MIDI. In MIDI and the demos the keyboard
+stays connected; Web mode drops it and waits for the browser instead.
 
 | Switch | Mode | Status LED |
 |---|---|---|
-| 0 | **MIDI**: keyboard-driven light show | link state: blue scanning, amber connecting, green connected, red lost |
-| 1, 4, 7, A, D | Rainbow | green |
-| 2, 5, 8, B, E | Comet: three comets bouncing at different speeds, with flickering embers | blue |
-| 3, 6, 9, C, F | Breathe: the arms breathe in turn, so the light rolls from arm 1 to arm 4 | magenta |
+| 0, 5, A, F | **MIDI**: keyboard-driven light show | link state: blue scanning, amber connecting, green connected, red lost |
+| 1, 6, B | Rainbow | green |
+| 2, 7, C | Comet: three comets bouncing at different speeds, with flickering embers | blue |
+| 3, 8, D | Breathe: the arms breathe in turn, so the light rolls from arm 1 to arm 4 | magenta |
+| 4, 9, E | **Web**: control from the browser, see below | green: blinking while waiting, steady when connected |
+
+### Web mode
+
+The strip advertises as **ReBarco** and runs a GATT server (protocol in
+[firmware/src/web.rs](firmware/src/web.rs)). Open
+[web/index.html](web/index.html) in Chrome or Edge (desktop or Android;
+Safari and iOS have no Web Bluetooth). It has to be served from `localhost`
+or `https`:
+
+```bash
+cd web && python3 -m http.server 8000
+```
+
+Then open http://localhost:8000. The page picks a scene (off, solid,
+pulse, rainbow) with colour, brightness and speed, and has
+a speed test that streams raw frames at a chosen rate and shows how many
+reach the strip.
 
 ### MIDI mode on the strip
 

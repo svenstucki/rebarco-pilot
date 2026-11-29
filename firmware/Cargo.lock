@@ -1749,6 +1749,7 @@ dependencies = [
  "esp-hal",
  "esp-radio",
  "esp-rtos",
+ "static_cell",
  "trouble-host",
 ]
 

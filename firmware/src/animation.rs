@@ -16,17 +16,6 @@ pub enum Animation {
 }
 
 impl Animation {
-    pub const ALL: [Animation; 3] = [Animation::Rainbow, Animation::Comet, Animation::Breathe];
-
-    pub fn from_index(i: usize) -> Self {
-        Self::ALL[i % Self::ALL.len()]
-    }
-
-    pub fn next(self) -> Self {
-        let i = Self::ALL.iter().position(|a| *a == self).unwrap_or(0);
-        Self::from_index(i + 1)
-    }
-
     /// Colour shown on the status LED while this animation runs.
     pub fn status_colour(self) -> Rgb {
         match self {
