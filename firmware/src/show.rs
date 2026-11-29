@@ -24,10 +24,18 @@
 //!   across the strip, wrapping), colour follows the pitch class, brightness
 //!   follows velocity. Firmer hits (velocity > 70) also throw out a ripple,
 //!   brighter and faster the harder you hit.
-//! - **Pads** (notes 36–51 on MIDI channel 10): the 8 pads each own a zone
-//!   of the strip (pad 1 at the connector end). A hit lights the zone and
-//!   throws a ripple from it; the bank (A/B) picks the colour family. Pad
-//!   pressure (channel aftertouch) makes the zone swell.
+//! - **Pads** (notes 36–51 on MIDI channel 10):
+//!   - Bottom row: pad n (from the left) owns section n of the strip, half
+//!     an arm each (pad 1 at the connector). A hit lights the section and
+//!     throws a ripple from it.
+//!   - Pad pressure (channel aftertouch) holds or swells that section.
+//!   - Top row: whole-strip scenes, left to right: red, amber, green, cyan
+//!     and blue wash, rainbow sweep, rainbow burst from the middle,
+//!     spinning rainbow on every arm. A scene stays on while the pad is
+//!     held and fades out after release. Velocity is ignored and each pad
+//!     has a 1 s cooldown, since the pads are hard to play evenly.
+//!   - The keyboard's preset sends note 43 for both top pad 4 and bottom
+//!     pad 8, so bottom pad 8 also fires the cyan wash.
 //! - **Pitch bend**: pushes all notes left or right.
 //! - **Mod wheel**: moving it throws white sparkles, which die down about a
 //!   second after it stops. **Aftertouch** sparkles while you press.
@@ -63,6 +71,47 @@ const PADS_CHANNEL: u8 = 9; // MIDI channel 10
 const MAX_HOLD_TICKS: u32 = 1000; // 20 s
 /// Key velocity above which a note also throws a ripple.
 const RIPPLE_VEL: u8 = 70;
+/// A top-row pad can't retrigger its scene for this long (pads bounce).
+const SCENE_COOLDOWN: u32 = 50; // 1 s
+/// Fade-out after the pad is released.
+const SCENE_FADE: u32 = 70; // 1.4 s
+/// Time for one pass of the rainbow sweep (it repeats while held).
+const SWEEP_TICKS: u32 = 75; // 1.5 s
+
+/// One-shot whole-strip scenes on the top-row pads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scene {
+    /// The whole strip fades in and out in one colour.
+    Wash(Rgb),
+    /// A rainbow band runs from the connector to the far end.
+    RainbowSweep,
+    /// A rainbow grows from the middle of the strip out to both ends.
+    RainbowBurst,
+    /// Every arm shows a full rainbow that spins along it.
+    RainbowSpin,
+}
+
+/// Top-row pads, left to right.
+const SCENES: [Scene; 8] = [
+    Scene::Wash(Rgb::new(255, 0, 0)),   // red
+    Scene::Wash(Rgb::new(255, 140, 0)), // amber
+    Scene::Wash(Rgb::new(0, 255, 0)),   // green
+    Scene::Wash(Rgb::new(0, 200, 255)), // cyan
+    Scene::Wash(Rgb::new(0, 0, 255)),   // blue
+    Scene::RainbowSweep,
+    Scene::RainbowBurst,
+    Scene::RainbowSpin,
+];
+
+#[derive(Clone, Copy)]
+struct ActiveScene {
+    scene: Scene,
+    note: u8,
+    /// Frames since the pad was hit.
+    t: u32,
+    /// Frames since the pad was released, `None` while it is held.
+    released: Option<u32>,
+}
 
 #[derive(Clone, Copy, Default)]
 struct Voice {
@@ -106,6 +155,12 @@ pub struct Show {
     pad_colour: Rgb,
     pad_level: i32,
     pad_pressure: u8,
+    /// Running top-row scene.
+    scene: Option<ActiveScene>,
+    /// Tick at which each top-row pad last fired.
+    scene_fired: [u32; 8],
+    /// Pad pressure applies to the bottom-row section (not after a top pad).
+    pressure_to_pad: bool,
     /// Sparkle energy from mod-wheel movement; decays every frame.
     sparkle: u16,
     last_mod: u8,
@@ -132,6 +187,9 @@ impl Show {
             pad_colour: Rgb::BLACK,
             pad_level: 0,
             pad_pressure: 0,
+            scene: None,
+            scene_fired: [0; 8],
+            pressure_to_pad: false,
             sparkle: 0,
             last_mod: 0,
             pressure: 0,
@@ -168,15 +226,22 @@ impl Show {
         self.last_input = self.tick;
         match ev {
             MidiEvent::NoteOn { ch: PADS_CHANNEL, note, vel } => {
-                let idx = note.saturating_sub(36);
-                let zone = (idx % 8) as i32;
-                let bank = (idx / 8) % 2;
-                let hue = self.hue_offset.wrapping_add(bank * 128).wrapping_add(zone as u8 * 14);
-                let colour = hsv(hue, 255, 255);
-                self.pad_centre = (zone * 2 + 1) * N * FP / 16;
-                self.pad_colour = colour;
-                self.pad_level = vel_level(vel) as i32 * FP;
-                self.ripple(self.pad_centre, colour.scale(vel_level(vel)), FP + vel as i32 * 2);
+                let (top, col) = pad_layout(note);
+                // Pressure is per channel, so it belongs to the last pad hit.
+                self.pad_pressure = 0;
+                self.pressure_to_pad = !top;
+                if top {
+                    self.fire_scene(col, note);
+                } else {
+                    // Bottom row: pad n lights section n (half an arm, 14 px).
+                    let lvl = vel_level(vel);
+                    let hue = self.hue_offset.wrapping_add(160).wrapping_add(col * 14);
+                    let colour = hsv(hue, 255, 255);
+                    self.pad_centre = (col as i32 * 2 + 1) * N * FP / 16;
+                    self.pad_colour = colour;
+                    self.pad_level = lvl as i32 * FP;
+                    self.ripple(self.pad_centre, colour.scale(lvl), FP + vel as i32 * 2);
+                }
             }
             MidiEvent::NoteOn { note, vel, .. } => {
                 let pos = note_pos(note);
@@ -199,7 +264,11 @@ impl Show {
                     self.ripple(pos, c, FP + strength as i32 * 2);
                 }
             }
-            MidiEvent::NoteOff { ch: PADS_CHANNEL, .. } => {}
+            MidiEvent::NoteOff { ch: PADS_CHANNEL, note } => {
+                if let Some(s) = self.scene.as_mut().filter(|s| s.note == note && s.released.is_none()) {
+                    s.released = Some(0);
+                }
+            }
             MidiEvent::NoteOff { note, .. } => {
                 for v in self.voices.iter_mut().filter(|v| v.active && v.note == note) {
                     v.held = false;
@@ -218,7 +287,9 @@ impl Show {
                 _ => self.glow = value / 2,
             },
             MidiEvent::Pressure { ch: PADS_CHANNEL, value, .. } => {
-                self.pad_pressure = value.saturating_mul(2);
+                if self.pressure_to_pad {
+                    self.pad_pressure = value.saturating_mul(2);
+                }
             }
             MidiEvent::Pressure { value, .. } => self.pressure = value.saturating_mul(2),
             MidiEvent::PitchBend { value, .. } => self.bend = value as i32,
@@ -383,6 +454,8 @@ impl Show {
 
         // Last pad's zone: a soft block of light that fades, or swells with pressure.
         self.pad_level = (self.pad_level * 240 / 256).max(self.pad_pressure as i32 * FP);
+        self.render_scene(&mut acc);
+
         if self.pad_level >= FP {
             let half = N * FP / 16; // zone half-width, 8.8 px
             let lvl = (self.pad_level / FP) as u32;
@@ -464,6 +537,80 @@ impl Show {
         }
     }
 
+    /// Top-row pad `col` pressed: start its scene unless it fired recently.
+    /// It stays on while the pad is held and fades after release.
+    /// Velocity is ignored on purpose: the pads are hard to play evenly.
+    fn fire_scene(&mut self, col: u8, note: u8) {
+        let col = col as usize % 8;
+        if self.tick.wrapping_sub(self.scene_fired[col]) < SCENE_COOLDOWN {
+            return;
+        }
+        self.scene_fired[col] = self.tick;
+        self.scene = Some(ActiveScene { scene: SCENES[col], note, t: 0, released: None });
+    }
+
+    fn render_scene(&mut self, acc: &mut [[u16; 3]; LEDS]) {
+        let Some(s) = self.scene.as_mut() else { return };
+        // A lost NoteOff must not keep the scene on forever.
+        if s.released.is_none() && s.t > MAX_HOLD_TICKS {
+            s.released = Some(0);
+        }
+        let fade = s.released.unwrap_or(0);
+        if fade >= SCENE_FADE {
+            self.scene = None;
+            return;
+        }
+        let (scene, t) = (s.scene, s.t);
+        s.t += 1;
+        if let Some(r) = s.released.as_mut() {
+            *r += 1;
+        }
+        // Envelope: quick rise (0.1 s), full while held, fade after release.
+        let rise = (t * 51).min(255);
+        let env = (rise * (SCENE_FADE - fade) / SCENE_FADE) as u16;
+        let rainbow = |x: i32, shift: u32| {
+            hsv(self.hue_offset.wrapping_add((x * 256 / N) as u8).wrapping_add(shift as u8), 255, 255)
+        };
+        match scene {
+            Scene::Wash(colour) => {
+                for a in acc.iter_mut() {
+                    add(a, colour, env * 3 / 4);
+                }
+            }
+            Scene::RainbowSweep => {
+                // Band head moves over the strip plus its own width.
+                const BAND: i32 = 24;
+                let head = ((t % SWEEP_TICKS) as i32 * (N + BAND) / SWEEP_TICKS as i32) - BAND / 2;
+                for (x, a) in acc.iter_mut().enumerate() {
+                    let d = (x as i32 - head).abs();
+                    if d < BAND / 2 {
+                        let lvl = ((BAND / 2 - d) * 400 / BAND).min(220) as u16;
+                        add(a, rainbow(x as i32, 0), lvl * env / 255);
+                    }
+                }
+            }
+            Scene::RainbowBurst => {
+                // Edge reaches both ends after 0.8 s; hue follows the distance
+                // from the middle, so the colours mirror around it.
+                let reach = (t as i32 * (N / 2) / 40).min(N / 2);
+                for (x, a) in acc.iter_mut().enumerate() {
+                    let d = (x as i32 - N / 2).abs();
+                    if d <= reach {
+                        let edge = if reach - d < 3 && reach < N / 2 { 255 } else { 0 };
+                        add(a, rainbow(d * 2, 0), (env * 3 / 4).max(edge));
+                    }
+                }
+            }
+            Scene::RainbowSpin => {
+                // One rainbow per arm, turning about once a second.
+                for (x, a) in acc.iter_mut().enumerate() {
+                    let pos = (x % ARM) as i32 * N / ARM as i32;
+                    add(a, rainbow(pos, t * 5), env * 3 / 4);
+                }
+            }
+        }
+    }
+
     fn free_voice(&self) -> usize {
         self.voices
             .iter()
@@ -503,6 +650,14 @@ impl Show {
         self.rng = x;
         x
     }
+}
+
+/// Where a pad sits on the SMK-25 II (measured): two 2×4 blocks, each
+/// numbered bottom row first. Left block 36–39 / 40–43, right block
+/// 44–47 / 48–51. Returns (top row?, column 0..7 from the left).
+fn pad_layout(note: u8) -> (bool, u8) {
+    let i = note.saturating_sub(36) % 16;
+    (i % 8 >= 4, (i / 8) * 4 + i % 4)
 }
 
 /// Keys: 4 octaves from C2 (36) span the strip, wrapping beyond that.

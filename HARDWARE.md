@@ -136,7 +136,7 @@ MIDI it sends over BLE with its current preset:
 | Control | Message |
 |---|---|
 | Keys | Note on/off, channel 1 (48–72 seen). Velocity: median ~68, 90 % ≤ 99, max 125 |
-| Pads | Note on/off, channel 10, notes 36–51 (2 banks × 8) |
+| Pads | Note on/off, channel 10. Two 2×4 blocks, bottom row first: left 36–39 (bottom) / 40–43 (top), right 44–47 / 48–51 |
 | Pad pressure | Channel aftertouch, channel 10 |
 | Mod wheel | CC1, channel 1 |
 | Pitch bend | Pitch bend, channel 1 |
