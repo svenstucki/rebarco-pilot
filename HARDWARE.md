@@ -106,6 +106,47 @@ the board must have external pull-ups, with the switch pulling to GND
   used several strips, and suggests using the rotary switch as an address. How
   multiple strips were addressed originally is unknown.
 
+## Keyboard: M-VAVE SMK25II over BLE
+
+Measured with this firmware (2026-11-29), not taken from KEYBOARD_IFACE.md.
+
+| Item | Value |
+|---|---|
+| GATT Device Name | `SMK25II` (not in the advertisement; found via the BLE-MIDI service UUID) |
+| Pairing / bonding | not needed for MIDI notifications |
+| Battery | standard Battery service, read 35 % on first try |
+
+GATT table:
+
+| Service | Characteristics |
+|---|---|
+| `0x1800` GAP | `2A00` name, `2A01` appearance, `2A04` connection parameters |
+| `0x1801` GATT | `2A05` service changed |
+| `0x180A` Device Information | `2A29` manufacturer, `2A24` model number |
+| `0x180F` Battery | `2A19` level (read, notify) |
+| `0xAE40` vendor | `AE41` write without response, `AE42` notify |
+| `0xAE00` vendor | `AE01` write without response, `AE02` notify |
+| BLE-MIDI `03B80E5A-…` | MIDI I/O `7772E5DB-…` (read, write without response, notify) |
+
+`AE41` matches the configuration channel described for the SMK25 in
+[PatttF/SMK](https://github.com/PatttF/SMK), where the BLE name is `SMK25V2`.
+
+MIDI it sends over BLE with its current preset:
+
+| Control | Message |
+|---|---|
+| Keys | Note on/off, channel 1 (48–72 seen). Velocity: median ~68, 90 % ≤ 99, max 125 |
+| Pads | Note on/off, channel 10, notes 36–51 (2 banks × 8) |
+| Pad pressure | Channel aftertouch, channel 10 |
+| Mod wheel | CC1, channel 1 |
+| Pitch bend | Pitch bend, channel 1 |
+| Knobs, Play/Stop/Rec, preset buttons | nothing |
+
+Pad LEDs (turquoise top row, purple bottom row by default) do **not** react
+to incoming MIDI notes: note on/off on channel 10 (velocity 127 and 20) and on
+channel 1 changed nothing. Per PatttF/SMK, pad colours are stored in the
+preset and only change via flash writes on `AE41`.
+
 ## Boot and flash layout
 
 - The C firmware used the IDF `partitions_singleapp_large.csv` layout

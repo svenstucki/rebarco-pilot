@@ -1,14 +1,22 @@
 //! ReBarco MIDI firmware for the ESP32-C6 Barco strip controller.
 //!
-//! Current state: plays sample animations on the strip. The rotary switch
-//! picks the animation at boot, and the button (GPIO9) cycles through them.
-//! BLE MIDI comes later.
+//! Modes, cycled with the button (GPIO9); the rotary switch picks the one
+//! at boot (0 = MIDI, 1.. = demos):
+//!
+//! - **MIDI**: connects to a BLE-MIDI keyboard and turns its input into
+//!   light. The strip shows the link state while not connected.
+//! - **Demos**: the stand-alone sample animations.
+//!
+//! BLE keeps running in the background in every mode.
 
 #![no_std]
 #![no_main]
 
 mod animation;
 mod barco;
+mod ble;
+mod midi;
+mod show;
 mod status_led;
 
 use defmt::{info, warn};
@@ -31,7 +39,31 @@ use esp_hal::{
 
 use animation::Animation;
 use barco::{Barco, LEDS, Rgb};
+use show::Show;
 use status_led::StatusLed;
+
+#[derive(Clone, Copy, PartialEq, Eq, defmt::Format)]
+enum Mode {
+    Midi,
+    Demo(Animation),
+}
+
+impl Mode {
+    fn from_switch(pos: usize) -> Self {
+        match pos {
+            0 => Mode::Midi,
+            n => Mode::Demo(Animation::from_index(n - 1)),
+        }
+    }
+
+    fn next(self) -> Self {
+        match self {
+            Mode::Midi => Mode::Demo(Animation::ALL[0]),
+            Mode::Demo(a) if a == *Animation::ALL.last().unwrap() => Mode::Midi,
+            Mode::Demo(a) => Mode::Demo(a.next()),
+        }
+    }
+}
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -39,9 +71,9 @@ esp_bootloader_esp_idf::esp_app_desc!();
 const FRAME: Duration = Duration::from_millis(20);
 
 #[esp_rtos::main]
-async fn main(_spawner: Spawner) -> ! {
+async fn main(spawner: Spawner) -> ! {
     let p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
-    esp_alloc::heap_allocator!(size: 32 * 1024);
+    esp_alloc::heap_allocator!(size: 72 * 1024); // the BLE stack needs most of it
 
     let timg0 = TimerGroup::new(p.TIMG0);
     esp_rtos::start(timg0.timer0, p.FROM_CPU_INTR0);
@@ -102,11 +134,14 @@ async fn main(_spawner: Spawner) -> ! {
     let de = Output::new(p.GPIO20, Level::Low, OutputConfig::default());
     let mut strip = Barco::new(tx, de);
 
-    // --- Animation loop ----------------------------------------------------
-    let mut anim = Animation::from_index(mode);
-    info!("Animation: {}", anim);
-    status.set(anim.status_colour());
+    // --- BLE MIDI ----------------------------------------------------------
+    spawner.spawn(ble::ble_task(p.BT).unwrap());
 
+    // --- Main loop ---------------------------------------------------------
+    let mut mode = Mode::from_switch(mode);
+    info!("Mode: {}", mode);
+
+    let mut show = Show::new();
     let mut frame = [Rgb::BLACK; LEDS];
     let mut ticker = Ticker::every(FRAME);
     let mut tick: u32 = 0;
@@ -116,14 +151,30 @@ async fn main(_spawner: Spawner) -> ! {
         // Edge-detect the button once per frame; 20 ms polling debounces it.
         let pressed = button.is_low();
         if pressed && !was_pressed {
-            anim = anim.next();
+            mode = mode.next();
             tick = 0; // start each animation from its beginning
-            info!("Animation: {}", anim);
-            status.set(anim.status_colour());
+            info!("Mode: {}", mode);
         }
         was_pressed = pressed;
 
-        anim.render(tick, &mut frame);
+        // Always drain MIDI events so the queue never backs up.
+        show.set_link(ble::link());
+        while let Ok(ev) = ble::EVENTS.try_receive() {
+            if mode == Mode::Midi {
+                show.handle(ev);
+            }
+        }
+
+        match mode {
+            Mode::Midi => {
+                show.render(&mut frame);
+                status.set(show.status_colour());
+            }
+            Mode::Demo(anim) => {
+                anim.render(tick, &mut frame);
+                status.set(anim.status_colour());
+            }
+        }
         if let Err(e) = strip.send(&frame).await {
             warn!("RS485 send failed: {}", e);
         }

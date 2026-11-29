@@ -149,12 +149,12 @@ fn breathe(tick: u32, out: &mut Frame) {
 }
 
 /// Cheap perceptual correction (gamma 2): `v² / 255`.
-fn gamma(v: u8) -> u8 {
+pub fn gamma(v: u8) -> u8 {
     ((v as u16 * v as u16) / 255) as u8
 }
 
 /// Integer HSV to RGB, all components 0..=255.
-fn hsv(h: u8, s: u8, v: u8) -> Rgb {
+pub fn hsv(h: u8, s: u8, v: u8) -> Rgb {
     if s == 0 {
         return Rgb::new(v, v, v);
     }

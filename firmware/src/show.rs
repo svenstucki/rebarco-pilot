@@ -1,0 +1,526 @@
+//! The MIDI light show.
+//!
+//! The strip is mounted as four arms of 28 LEDs, arm 1 at the connector.
+//!
+//! While there is no keyboard, only arm 1 is lit and shows the BLE link
+//! state: its first 3 LEDs hold a steady state colour, the rest animates.
+//!
+//! | Link        | Arm 1                                                     |
+//! |-------------|-----------------------------------------------------------|
+//! | Scanning    | blue; a comet sweeps back and forth (3 s round trip)     |
+//! | Connecting  | amber; bars close in from both ends, once per second     |
+//! | Connected   | green wipe, while arm 2 shows the keyboard battery (4 s) |
+//! | Lost        | red, shrinking and fading over 2 s, then scanning again   |
+//!
+//! Battery gauge (arm 2): dim white markers at both ends of the 0–100 %
+//! range, a bar filling from the connector side, red → yellow → green by
+//! level. If the level can't be read, only the markers blink.
+//!
+//! After that intro the full strip is the visualizer until disconnect.
+//!
+//! When connected, keyboard input drives the strip:
+//!
+//! - **Keys**: a glowing blob per note. Position follows pitch (4 octaves
+//!   across the strip, wrapping), colour follows the pitch class, brightness
+//!   follows velocity. Firmer hits (velocity > 70) also throw out a ripple,
+//!   brighter and faster the harder you hit.
+//! - **Pads** (notes 36–51 on MIDI channel 10): the 8 pads each own a zone
+//!   of the strip (pad 1 at the connector end). A hit lights the zone and
+//!   throws a ripple from it; the bank (A/B) picks the colour family. Pad
+//!   pressure (channel aftertouch) makes the zone swell.
+//! - **Pitch bend**: pushes all notes left or right.
+//! - **Mod wheel**: moving it throws white sparkles, which die down about a
+//!   second after it stops. **Aftertouch** sparkles while you press.
+//! - **Sustain (CC64)**: notes keep glowing until released.
+//!   Notes held longer than 20 s are released anyway, in case a NoteOff got lost.
+//! - **Other knobs (CCs)**: picked by `cc % 4`: base hue, release time, blob
+//!   width, background glow.
+//! - **Program change**: shifts the palette and flashes.
+//! - **Start / Stop** (MIDI real-time): rainbow burst / everything fades.
+//! - **Idle for 10 s**: the background slowly breathes so you can tell it is
+//!   still connected.
+
+use crate::animation::{gamma, hsv};
+use crate::barco::{Frame, LEDS, Rgb};
+use crate::ble::Link;
+use crate::midi::MidiEvent;
+
+const N: i32 = LEDS as i32;
+
+/// LEDs per arm; arm 1 = pixels 0..28 (connector end), arm 2 = 28..56.
+const ARM: usize = 28;
+/// Steady state-colour LEDs at the start of arm 1.
+const STATE_PX: usize = 3;
+/// Animated part of arm 1 (one dark pixel after the state LEDs).
+const ANIM: core::ops::Range<usize> = STATE_PX + 1..ARM;
+/// Connect intro (status + battery) length: 4 s.
+const INTRO_TICKS: u32 = 200;
+/// Fixed point: 8 fractional bits.
+const FP: i32 = 256;
+
+const IDLE_TICKS: u32 = 500; // 10 s at 50 fps
+const PADS_CHANNEL: u8 = 9; // MIDI channel 10
+const MAX_HOLD_TICKS: u32 = 1000; // 20 s
+/// Key velocity above which a note also throws a ripple.
+const RIPPLE_VEL: u8 = 70;
+
+#[derive(Clone, Copy, Default)]
+struct Voice {
+    active: bool,
+    note: u8,
+    held: bool,
+    /// Brightness, 8.8 fixed point (0..=255.0).
+    level: i32,
+    hue: u8,
+    /// Position in pixels, 8.8 fixed point.
+    pos: i32,
+    /// Frames since note-on.
+    age: u32,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Ripple {
+    active: bool,
+    centre: i32, // 8.8 px
+    radius: i32, // 8.8 px
+    speed: i32,  // 8.8 px per frame
+    colour: Rgb,
+    level: i32, // 8.8
+}
+
+pub struct Show {
+    link: Link,
+    since: u32,
+    tick: u32,
+    last_input: u32,
+    rng: u32,
+    voices: [Voice; 12],
+    ripples: [Ripple; 8],
+    // Controller-driven parameters.
+    hue_offset: u8,
+    release: i32, // per-frame decay factor for released notes, /256
+    width: i32,   // blob half-width in px
+    glow: u8,
+    // Last hit pad: zone centre (8.8 px), colour, level (8.8), pressure.
+    pad_centre: i32,
+    pad_colour: Rgb,
+    pad_level: i32,
+    pad_pressure: u8,
+    /// Sparkle energy from mod-wheel movement; decays every frame.
+    sparkle: u16,
+    last_mod: u8,
+    pressure: u8,
+    bend: i32, // -8192..=8191
+    sustain: bool,
+}
+
+impl Show {
+    pub fn new() -> Self {
+        Self {
+            link: Link::Starting,
+            since: 0,
+            tick: 0,
+            last_input: 0,
+            rng: 0x2545_F491,
+            voices: [Voice::default(); 12],
+            ripples: [Ripple::default(); 8],
+            hue_offset: 0,
+            release: 228,
+            width: 4,
+            glow: 14,
+            pad_centre: 0,
+            pad_colour: Rgb::BLACK,
+            pad_level: 0,
+            pad_pressure: 0,
+            sparkle: 0,
+            last_mod: 0,
+            pressure: 0,
+            bend: 0,
+            sustain: false,
+        }
+    }
+
+    pub fn set_link(&mut self, link: Link) {
+        if link == self.link {
+            return;
+        }
+        self.link = link;
+        self.since = 0;
+        if link == Link::Connected {
+            self.voices = [Voice::default(); 12];
+            self.ripples = [Ripple::default(); 8];
+            self.last_input = self.tick;
+        }
+    }
+
+    /// Colour for the controller's status LED.
+    pub fn status_colour(&self) -> Rgb {
+        match self.link {
+            Link::Starting => Rgb::new(30, 30, 30),
+            Link::Scanning => Rgb::new(0, 0, 80),
+            Link::Connecting => Rgb::new(80, 40, 0),
+            Link::Connected => Rgb::new(0, 80, 0),
+            Link::Lost => Rgb::new(80, 0, 0),
+        }
+    }
+
+    pub fn handle(&mut self, ev: MidiEvent) {
+        self.last_input = self.tick;
+        match ev {
+            MidiEvent::NoteOn { ch: PADS_CHANNEL, note, vel } => {
+                let idx = note.saturating_sub(36);
+                let zone = (idx % 8) as i32;
+                let bank = (idx / 8) % 2;
+                let hue = self.hue_offset.wrapping_add(bank * 128).wrapping_add(zone as u8 * 14);
+                let colour = hsv(hue, 255, 255);
+                self.pad_centre = (zone * 2 + 1) * N * FP / 16;
+                self.pad_colour = colour;
+                self.pad_level = vel_level(vel) as i32 * FP;
+                self.ripple(self.pad_centre, colour.scale(vel_level(vel)), FP + vel as i32 * 2);
+            }
+            MidiEvent::NoteOn { note, vel, .. } => {
+                let pos = note_pos(note);
+                let hue = ((note % 12) as u16 * 256 / 12) as u8;
+                let slot = self.free_voice();
+                self.voices[slot] = Voice {
+                    active: true,
+                    note,
+                    held: true,
+                    level: vel_level(vel) as i32 * FP,
+                    hue,
+                    pos,
+                    age: 0,
+                };
+                // Measured on the SMK-25 II: median velocity ~68, 90 % below ~99.
+                if vel > RIPPLE_VEL {
+                    let strength = ((vel - RIPPLE_VEL) as u16 * 255 / (127 - RIPPLE_VEL) as u16) as u8;
+                    let c = hsv(hue.wrapping_add(self.hue_offset), 180, 255)
+                        .scale(80 + (strength as u16 * 175 / 255) as u8);
+                    self.ripple(pos, c, FP + strength as i32 * 2);
+                }
+            }
+            MidiEvent::NoteOff { ch: PADS_CHANNEL, .. } => {}
+            MidiEvent::NoteOff { note, .. } => {
+                for v in self.voices.iter_mut().filter(|v| v.active && v.note == note) {
+                    v.held = false;
+                }
+            }
+            MidiEvent::ControlChange { cc: 1, value, .. } => {
+                let delta = value.abs_diff(self.last_mod) as u16;
+                self.last_mod = value;
+                self.sparkle = (self.sparkle + delta * 12).min(255);
+            }
+            MidiEvent::ControlChange { cc: 64, value, .. } => self.sustain = value >= 64,
+            MidiEvent::ControlChange { cc, value, .. } => match cc % 4 {
+                0 => self.hue_offset = value.wrapping_mul(2),
+                1 => self.release = 200 + value as i32 * 52 / 127, // 200 (short) ..252 (long)
+                2 => self.width = 1 + value as i32 * 11 / 127,     // 1..12 px
+                _ => self.glow = value / 2,
+            },
+            MidiEvent::Pressure { ch: PADS_CHANNEL, value, .. } => {
+                self.pad_pressure = value.saturating_mul(2);
+            }
+            MidiEvent::Pressure { value, .. } => self.pressure = value.saturating_mul(2),
+            MidiEvent::PitchBend { value, .. } => self.bend = value as i32,
+            MidiEvent::ProgramChange { .. } => {
+                self.hue_offset = self.hue_offset.wrapping_add(43);
+                self.ripple(N / 2 * FP, Rgb::new(255, 255, 255), 4 * FP);
+            }
+            MidiEvent::RealTime(0xFA | 0xFB) => {
+                for (i, speed) in [FP, 3 * FP / 2, 2 * FP].into_iter().enumerate() {
+                    let c = hsv(self.hue_offset.wrapping_add(i as u8 * 85), 255, 255);
+                    self.ripple(0, c, speed);
+                }
+            }
+            MidiEvent::RealTime(0xFC) => {
+                self.sustain = false;
+                for v in self.voices.iter_mut() {
+                    v.held = false;
+                }
+            }
+            MidiEvent::RealTime(_) => {}
+        }
+    }
+
+    pub fn render(&mut self, out: &mut Frame) {
+        self.tick = self.tick.wrapping_add(1);
+        self.since = self.since.saturating_add(1);
+        match self.link {
+            Link::Starting | Link::Scanning => self.scanning(out),
+            Link::Connecting => self.connecting(out),
+            Link::Lost => self.lost(out),
+            Link::Connected if self.since < INTRO_TICKS => self.connected_intro(out),
+            Link::Connected => {
+                if self.since == INTRO_TICKS {
+                    // Hand over to the visualizer: ripples out from the connector.
+                    self.ripple(0, Rgb::new(0, 255, 60), 2 * FP);
+                    self.ripple(0, Rgb::new(0, 120, 255), 3 * FP / 2);
+                }
+                self.visualizer(out)
+            }
+        }
+    }
+
+    // --- Link-state animations --------------------------------------------
+
+    /// Clear the strip and light the state LEDs of arm 1.
+    fn status_base(out: &mut Frame, colour: Rgb) {
+        out.fill(Rgb::BLACK);
+        out[..STATE_PX].fill(colour.scale(150));
+    }
+
+    fn scanning(&self, out: &mut Frame) {
+        const BLUE: Rgb = Rgb::new(0, 60, 255);
+        const TAIL: i32 = 8;
+        Self::status_base(out, BLUE);
+        // Comet bouncing through the animated part, 3 s round trip.
+        let len = ANIM.len() as i32;
+        let period = 2 * (len - 1);
+        let p = (self.since * period as u32 / 150) as i32 % period;
+        let (head, dir) = if p < len { (p, 1) } else { (period - p, -1) };
+        for (i, px) in out[ANIM].iter_mut().enumerate() {
+            let behind = (head - i as i32) * dir;
+            let lvl = if (0..TAIL).contains(&behind) { 220 - behind * 200 / TAIL } else { 0 };
+            *px = BLUE.scale(gamma(lvl.max(0) as u8)).max(Rgb::new(0, 0, 10));
+        }
+    }
+
+    fn connecting(&self, out: &mut Frame) {
+        const AMBER: Rgb = Rgb::new(255, 110, 0);
+        Self::status_base(out, AMBER);
+        // Bars grow from both ends of the animated part to its centre, 1/s.
+        let len = ANIM.len() as i32;
+        let reach = (self.since % 50) as i32 * (len / 2) / 50;
+        for (i, px) in out[ANIM].iter_mut().enumerate() {
+            let d = (i as i32).min(len - 1 - i as i32);
+            *px = if d <= reach {
+                AMBER.scale(gamma((255 - (reach - d) * 150 / (len / 2)) as u8))
+            } else {
+                Rgb::new(10, 4, 0)
+            };
+        }
+    }
+
+    fn lost(&self, out: &mut Frame) {
+        const RED: Rgb = Rgb::new(255, 0, 0);
+        Self::status_base(out, RED);
+        // Red, shrinking towards the middle of the animated part over 2 s.
+        let t = self.since.min(100) as i32;
+        let lvl = 200 - t * 2;
+        let len = ANIM.len() as i32;
+        let half = (len / 2) * (100 - t) / 100;
+        for (i, px) in out[ANIM].iter_mut().enumerate() {
+            if (i as i32 - len / 2).abs() <= half && lvl > 0 {
+                *px = RED.scale(gamma(lvl as u8));
+            }
+        }
+    }
+
+    fn connected_intro(&self, out: &mut Frame) {
+        const GREEN: Rgb = Rgb::new(0, 255, 60);
+        Self::status_base(out, GREEN);
+        let t = self.since;
+        // Fade everything out over the last 0.6 s of the intro.
+        let fade = if t + 30 > INTRO_TICKS { ((INTRO_TICKS - t) * 255 / 30) as u8 } else { 255 };
+
+        // Arm 1: green wipe from the connector over 0.5 s, then hold.
+        let wiped = (t as usize * ANIM.len() / 25).min(ANIM.len());
+        for px in out[ANIM][..wiped].iter_mut() {
+            *px = GREEN.scale(120);
+        }
+
+        // Arm 2: battery gauge between two end markers.
+        let marker = Rgb::new(60, 60, 60);
+        let first = ARM;
+        let last = 2 * ARM - 1;
+        let inner = first + 1..last; // 26 px of bar
+        match crate::ble::battery() {
+            Some(level) => {
+                out[first] = marker;
+                out[last] = marker;
+                let full = inner.len() * level as usize / 100;
+                // Fill over 1 s, starting after the wipe.
+                let grown = (t.saturating_sub(25) as usize * inner.len() / 50).min(full);
+                let colour = hsv((level as u16 * 85 / 100) as u8, 255, 255); // red..green
+                for px in out[inner][..grown].iter_mut() {
+                    *px = colour.scale(170);
+                }
+            }
+            None => {
+                // Unknown level: markers blink.
+                if (t / 15).is_multiple_of(2) {
+                    out[first] = marker;
+                    out[last] = marker;
+                }
+            }
+        }
+
+        if fade < 255 {
+            for px in out.iter_mut() {
+                *px = px.scale(fade);
+            }
+        }
+    }
+
+    // --- Visualizer -------------------------------------------------------
+
+    fn visualizer(&mut self, out: &mut Frame) {
+        let mut acc = [[0u16; 3]; LEDS];
+
+        // Background glow, drifting slowly; breathes when idle.
+        let idle = self.tick.wrapping_sub(self.last_input) > IDLE_TICKS;
+        let mut glow = self.glow as u32;
+        if idle {
+            let t = self.tick % 300; // 6 s
+            let tri = if t < 150 { t } else { 300 - t };
+            glow = glow.max(10) + tri * 30 / 150;
+        }
+        let bg = hsv(self.hue_offset.wrapping_add((self.tick / 16) as u8), 255, 255)
+            .scale(glow.min(255) as u8);
+        for a in acc.iter_mut() {
+            add(a, bg, 255);
+        }
+
+        // Last pad's zone: a soft block of light that fades, or swells with pressure.
+        self.pad_level = (self.pad_level * 240 / 256).max(self.pad_pressure as i32 * FP);
+        if self.pad_level >= FP {
+            let half = N * FP / 16; // zone half-width, 8.8 px
+            let lvl = (self.pad_level / FP) as u32;
+            for (x, a) in acc.iter_mut().enumerate() {
+                let d = (x as i32 * FP - self.pad_centre).abs();
+                if d < half {
+                    let f = (half - d) as u32 * 255 / half as u32;
+                    add(a, self.pad_colour, (lvl * f.min(160) / 160).min(255) as u16);
+                }
+            }
+        }
+
+        // Notes.
+        let bend_px = self.bend * 12 * FP / 8192;
+        let width = self.width;
+        for v in self.voices.iter_mut().filter(|v| v.active) {
+            let colour = hsv(v.hue.wrapping_add(self.hue_offset), 230, 255);
+            let centre = v.pos + bend_px;
+            let lvl = (v.level / FP) as u16;
+            let c = centre / FP;
+            for x in (c - width)..=(c + width) {
+                if !(0..N).contains(&x) {
+                    continue;
+                }
+                let d = (x * FP - centre).abs(); // 8.8 px
+                let w = width * FP + FP / 2;
+                if d >= w {
+                    continue;
+                }
+                let f = ((w - d) * 255 / w) as u16; // linear falloff
+                add(&mut acc[x as usize], colour, (lvl as u32 * f as u32 * f as u32 / 65025) as u16);
+            }
+            // Held notes sink slowly to ~half; released ones fade by `release`.
+            v.age += 1;
+            if v.age > MAX_HOLD_TICKS {
+                v.held = false;
+            }
+            v.level = if (v.held || self.sustain) && v.age <= MAX_HOLD_TICKS {
+                (v.level * 254 / 256).max(110 * FP)
+            } else {
+                v.level * self.release / 256
+            };
+            if v.level < FP {
+                v.active = false;
+            }
+        }
+
+        // Ripples: a bright 3 px ring travelling outwards from the centre.
+        for r in self.ripples.iter_mut().filter(|r| r.active) {
+            let lvl = (r.level / FP) as u16;
+            for side in [-1, 1] {
+                let x = (r.centre + side * r.radius) / FP;
+                for dx in -1..=1 {
+                    let xx = x + dx;
+                    if (0..N).contains(&xx) {
+                        let f = if dx == 0 { lvl } else { lvl / 3 };
+                        add(&mut acc[xx as usize], r.colour, f);
+                    }
+                }
+            }
+            r.radius += r.speed;
+            r.level = r.level * 245 / 256;
+            if r.level < 4 * FP || r.radius > N * FP {
+                r.active = false;
+            }
+        }
+
+        // Sparkles from mod-wheel movement and aftertouch.
+        let count = self.sparkle.max(self.pressure as u16) as u32 / 24;
+        self.sparkle = self.sparkle * 235 / 256;
+        for _ in 0..count {
+            let i = (self.rand() % LEDS as u32) as usize;
+            let lvl = 100 + (self.rand() % 156) as u16;
+            add(&mut acc[i], Rgb::new(255, 255, 255), lvl);
+        }
+
+        for (px, a) in out.iter_mut().zip(acc.iter()) {
+            *px = Rgb::new(a[0].min(255) as u8, a[1].min(255) as u8, a[2].min(255) as u8);
+        }
+    }
+
+    fn free_voice(&self) -> usize {
+        self.voices
+            .iter()
+            .position(|v| !v.active)
+            .unwrap_or_else(|| {
+                // Steal the quietest voice.
+                self.voices
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, v)| v.level)
+                    .map(|(i, _)| i)
+                    .unwrap_or(0)
+            })
+    }
+
+    fn ripple(&mut self, centre: i32, colour: Rgb, speed: i32) {
+        let slot = self
+            .ripples
+            .iter()
+            .position(|r| !r.active)
+            .unwrap_or_else(|| {
+                self.ripples
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, r)| r.level)
+                    .map(|(i, _)| i)
+                    .unwrap_or(0)
+            });
+        self.ripples[slot] = Ripple { active: true, centre, radius: 0, speed, colour, level: 255 * FP };
+    }
+
+    fn rand(&mut self) -> u32 {
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.rng = x;
+        x
+    }
+}
+
+/// Keys: 4 octaves from C2 (36) span the strip, wrapping beyond that.
+fn note_pos(note: u8) -> i32 {
+    let n = (note as i32 - 36).rem_euclid(48);
+    n * (N - 1) * FP / 47
+}
+
+/// Velocity to brightness, with a floor so soft notes are still visible
+/// (the strip shows nothing below ~8/255).
+fn vel_level(vel: u8) -> u8 {
+    40 + (vel as u16 * 215 / 127) as u8
+}
+
+/// Additive blend of `c` at brightness `lvl` (0..=255) into an accumulator.
+fn add(a: &mut [u16; 3], c: Rgb, lvl: u16) {
+    let lvl = lvl.min(255);
+    a[0] = a[0].saturating_add(c.r as u16 * lvl / 255);
+    a[1] = a[1].saturating_add(c.g as u16 * lvl / 255);
+    a[2] = a[2].saturating_add(c.b as u16 * lvl / 255);
+}

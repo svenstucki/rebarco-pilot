@@ -12,3 +12,5 @@ target = "riscv32imac-unknown-none-elf"
 
 [env]
 DEFMT_LOG = "info"
+# Large RTT buffer so logs survive while no probe is attached.
+DEFMT_RTT_BUFFER_SIZE = "16384"

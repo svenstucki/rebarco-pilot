@@ -36,6 +36,14 @@ impl Rgb {
         Self { r, g, b }
     }
 
+    /// Per-channel maximum.
+    pub const fn max(self, o: Rgb) -> Self {
+        const fn m(a: u8, b: u8) -> u8 {
+            if a > b { a } else { b }
+        }
+        Self::new(m(self.r, o.r), m(self.g, o.g), m(self.b, o.b))
+    }
+
     /// Scale all channels by `level / 255`.
     pub const fn scale(self, level: u8) -> Self {
         const fn s(c: u8, l: u8) -> u8 {
