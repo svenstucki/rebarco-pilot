@@ -1,0 +1,14 @@
+[target.riscv32imac-unknown-none-elf]
+# Flash over the ESP32-C6's built-in USB-Serial/JTAG and stream defmt logs via RTT.
+runner = "probe-rs run --chip esp32c6"
+rustflags = [
+  "-C", "link-arg=-Tlinkall.x",
+  "-C", "link-arg=-Tdefmt.x",
+  "-C", "force-frame-pointers",
+]
+
+[build]
+target = "riscv32imac-unknown-none-elf"
+
+[env]
+DEFMT_LOG = "info"
