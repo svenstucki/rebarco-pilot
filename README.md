@@ -13,16 +13,14 @@ turns what you play into light. It also has a few stand-alone demo animations.
 ## Modes
 
 The rotary switch selects the mode at boot. The button (GPIO9) cycles
-MIDI → the five demos → MIDI. BLE stays connected in every mode.
+MIDI → the three demos → MIDI. BLE stays connected in every mode.
 
 | Switch | Mode | Status LED |
 |---|---|---|
 | 0 | **MIDI**: keyboard-driven light show | link state: blue scanning, amber connecting, green connected, red lost |
-| 1, 6, B | Gradient (same as the old test pattern) | white |
-| 2, 7, C | Rainbow | green |
-| 3, 8, D | Comet | blue |
-| 4, 9, E | Breathe | magenta |
-| 5, A, F | Channel test: slow sine pulses, 1× red, 2× green, 3× blue, 4× white | yellow |
+| 1, 4, 7, A, D | Rainbow | green |
+| 2, 5, 8, B, E | Comet: three comets bouncing at different speeds, with flickering embers | blue |
+| 3, 6, 9, C, F | Breathe: the arms breathe in turn, so the light rolls from arm 1 to arm 4 | magenta |
 
 ### MIDI mode on the strip
 
