@@ -1,8 +1,10 @@
-# ReBarco MIDI
+# ReBarco Pilot
 
-Rust firmware for the ESP32-C6 controller of the (Bastli) Barco LED strips.
-It connects to a BLE MIDI keyboard (tested with the M-VAVE SMK25II) and
-turns what you play into light. It also has a few stand-alone demo animations.
+Rust firmware for the ESP32-C6 controller of the (Bastli) Barco LED strips,
+controlled over BLE. It connects to a BLE MIDI keyboard (tested with the
+M-VAVE SMK25II) and turns what you play into light, or serves a Web Bluetooth
+control page ([web/index.html](web/index.html)). It also has a few stand-alone
+demo animations.
 
 - [HARDWARE.md](HARDWARE.md): pin map, RS485 link and frame format, the
   keyboard's BLE interface as measured, open questions.

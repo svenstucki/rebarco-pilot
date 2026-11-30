@@ -1,4 +1,4 @@
-//! ReBarco MIDI firmware for the ESP32-C6 Barco strip controller.
+//! ReBarco Pilot firmware for the ESP32-C6 Barco strip controller.
 //!
 //! Modes, cycled with the button (GPIO9); the rotary switch picks the one
 //! at boot (0 = MIDI, 1.. = demos):
@@ -93,7 +93,7 @@ async fn main(spawner: Spawner) -> ! {
     let timg0 = TimerGroup::new(p.TIMG0);
     esp_rtos::start(timg0.timer0, p.FROM_CPU_INTR0);
 
-    info!("ReBarco MIDI starting");
+    info!("ReBarco Pilot starting");
 
     // --- Status LED (LEDC PWM, active-low) ---------------------------------
     let mut ledc = Ledc::new(p.LEDC);

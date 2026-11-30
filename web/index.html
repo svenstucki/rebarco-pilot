@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReBarco</title>
+<title>ReBarco Pilot</title>
 <style>
   :root {
     --bg: #f6f5f2; --panel: #fff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e0db;
@@ -62,7 +62,7 @@
 <body>
 <main>
   <header>
-    <h1>ReBarco</h1>
+    <h1>ReBarco Pilot</h1>
     <span id="state"><span class="dot"></span>Not connected</span>
     <button id="connect" class="primary">Connect</button>
   </header>
@@ -761,7 +761,7 @@ function updateTimerUi() {
   const txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   $("timer-clock").textContent = timer.done ? "Done" : txt;
   $("timer-start").textContent = timer.running ? "Pause" : timer.done ? "Start again" : left < timer.total ? "Resume" : "Start";
-  document.title = timer.running || timer.done ? `${timer.done ? "Done" : txt} · ReBarco` : "ReBarco";
+  document.title = timer.running || timer.done ? `${timer.done ? "Done" : txt} · ReBarco Pilot` : "ReBarco Pilot";
 }
 function chime() {
   const ctx = timer.ctx;

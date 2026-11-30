@@ -1,11 +1,11 @@
 [package]
-name = "rebarco-midi"
+name = "rebarco-pilot"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [[bin]]
-name = "rebarco-midi"
+name = "rebarco-pilot"
 path = "src/main.rs"
 test = false
 bench = false
