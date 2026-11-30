@@ -1,6 +1,8 @@
 //! The MIDI light show.
 //!
-//! The strip is mounted as four arms of 28 LEDs, arm 1 at the connector.
+//! The strip is one straight row of 112 LEDs, connector end = pixel 0.
+//! Internally it is four 28-LED segments ("arms", not visible from the
+//! front); the status display uses the first two as quarters of the strip.
 //!
 //! While there is no keyboard, only arm 1 is lit and shows the BLE link
 //! state: its first 3 LEDs hold a steady state colour, the rest animates.
@@ -31,7 +33,7 @@
 //!   - Pad pressure (channel aftertouch) holds or swells that section.
 //!   - Top row: whole-strip scenes, left to right: red, amber, green, cyan
 //!     and blue wash, rainbow sweep, rainbow burst from the middle,
-//!     spinning rainbow on every arm. A scene stays on while the pad is
+//!     four rainbows spinning along the strip. A scene stays on while the pad is
 //!     held and fades out after release. Velocity is ignored and each pad
 //!     has a 1 s cooldown, since the pads are hard to play evenly.
 //!   - The keyboard's preset sends note 43 for both top pad 4 and bottom
@@ -87,7 +89,7 @@ enum Scene {
     RainbowSweep,
     /// A rainbow grows from the middle of the strip out to both ends.
     RainbowBurst,
-    /// Every arm shows a full rainbow that spins along it.
+    /// Four rainbows spinning along the strip.
     RainbowSpin,
 }
 
@@ -602,7 +604,7 @@ impl Show {
                 }
             }
             Scene::RainbowSpin => {
-                // One rainbow per arm, turning about once a second.
+                // Four rainbows along the strip, turning about once a second.
                 for (x, a) in acc.iter_mut().enumerate() {
                     let pos = (x % ARM) as i32 * N / ARM as i32;
                     add(a, rainbow(pos, t * 5), env * 3 / 4);

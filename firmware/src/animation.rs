@@ -10,8 +10,8 @@ pub enum Animation {
     /// Three comets of different colours and speeds bouncing along the
     /// strip, with glowing embers in their tails.
     Comet,
-    /// The arms breathe one after another, so the light rolls from arm 1 to
-    /// arm 4; colours drift slowly and never go fully dark.
+    /// A slow breath that rolls along the strip; colours drift slowly and
+    /// it never goes fully dark.
     Breathe,
 }
 
@@ -50,9 +50,6 @@ fn rainbow(tick: u32, out: &mut Frame) {
         *px = hsv(hue, 255, 255);
     }
 }
-
-/// Strip layout: four arms of 28 LEDs, arm 1 at the connector.
-const ARM: usize = 28;
 
 fn comet(tick: u32, out: &mut Frame) {
     // (speed in 1/256 px per frame, hue offset)
@@ -97,16 +94,14 @@ fn comet(tick: u32, out: &mut Frame) {
 }
 
 fn breathe(tick: u32, out: &mut Frame) {
-    // 6 s per breath; each arm lags the previous one by a quarter breath,
-    // so the light rolls along the arms.
+    // 6 s per breath; the far end lags the connector end by 3/4 of a breath,
+    // so the swell rolls along the strip.
     const PERIOD: u32 = 300;
     for (i, px) in out.iter_mut().enumerate() {
-        let arm = (i / ARM) as u32;
-        let along = (i % ARM) as u32;
-        // A little lag along the arm too, so it swells outwards.
-        let t = (tick + PERIOD - arm * PERIOD / 4 - along * 2) % PERIOD;
+        let lag = i as u32 * PERIOD * 3 / 4 / LEDS as u32;
+        let t = (tick + PERIOD - lag) % PERIOD;
         let level = 14 + sine_pulse(t, PERIOD) as u32 * 241 / 255;
-        let hue = ((tick / 12) + arm * 18 + along) as u8;
+        let hue = ((tick / 12) + i as u32 * 80 / LEDS as u32) as u8;
         *px = hsv(hue, 220, 255).scale(gamma(level as u8).max(12));
     }
 }

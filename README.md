@@ -21,7 +21,7 @@ stays connected; Web mode drops it and waits for the browser instead.
 | 0, 5, A, F | **MIDI**: keyboard-driven light show | link state: blue scanning, amber connecting, green connected, red lost |
 | 1, 6, B | Rainbow | green |
 | 2, 7, C | Comet: three comets bouncing at different speeds, with flickering embers | blue |
-| 3, 8, D | Breathe: the arms breathe in turn, so the light rolls from arm 1 to arm 4 | magenta |
+| 3, 8, D | Breathe: a slow breath rolling along the strip | magenta |
 | 4, 9, E | **Web**: control from the browser, see below | green: blinking while waiting, steady when connected |
 
 ### Web mode
@@ -36,19 +36,32 @@ or `https`:
 cd web && python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000. The page picks a scene (off, solid,
-pulse, rainbow) with colour, brightness and speed, and has
-a speed test that streams raw frames at a chosen rate and shows how many
-reach the strip.
+Then open http://localhost:8000 and connect. Modes:
+
+- **Off, Colour (steady or pulsing), Rainbow:** run on the strip itself and
+  keep going when the page is closed.
+- **Fire, Audio, Paint, Timer:** drawn by the page and streamed as raw
+  pixels (~30–60 ms latency); they run while the page is open, also in a
+  background tab.
+  - Fire: flames burning outwards from 1–6 evenly spaced points.
+  - Audio (microphone, or shared tab/system audio): a mirrored spectrum,
+    1–10 frequency bands, or waves on every beat.
+  - Paint: draw on the live view of the strip.
+  - Timer: a bar shrinking to the middle, green to red, then a red pulse.
+
+A collapsible Diagnostics section has the stream speed test, the negotiated
+connection parameters and the log.
 
 ### MIDI mode on the strip
 
-The strip is mounted as four arms of 28 LEDs (arm 1 at the connector).
+The strip is one straight row of 112 LEDs. Inside it is wired as four
+28-LED segments (only visible from the back); the status display uses the
+first two quarters, counted from the connector end.
 
-- **Not connected:** only arm 1 is lit. Its first 3 LEDs hold the state
+- **Not connected:** only the first quarter is lit. Its first 3 LEDs hold the state
   colour, the rest animates: blue comet = scanning, amber closing bars =
   connecting, red fade = connection lost (then it scans again).
-- **On connect (4 s):** arm 1 wipes green, and arm 2 shows the keyboard's
+- **On connect (4 s):** the first quarter wipes green, and the second shows the keyboard's
   battery level as a bar between two white end markers (red → green by level).
 - **Connected:** the whole strip reacts to the keyboard until it disconnects.
 

@@ -18,10 +18,10 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
-  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
   h1 { font-size: 22px; margin: 0; flex: 1; }
-  h2 { font-size: 15px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  #status { min-height: 20px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
   button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
            border-radius: 8px; padding: 8px 14px; cursor: pointer; }
@@ -30,27 +30,33 @@
   button:disabled { opacity: .45; cursor: default; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
   .dot.on { background: var(--good); }
-  .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin-bottom: 16px; }
-  .row { display: grid; grid-template-columns: 110px 1fr 64px; align-items: center; gap: 10px; margin: 10px 0; }
+  .modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .modes button { flex: 1 1 84px; }
+  .row { display: grid; grid-template-columns: 110px 1fr 64px; align-items: center; gap: 10px; margin: 12px 0; }
   .row output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  [hidden] { display: none !important; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
-  input[type=color] { width: 56px; height: 32px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 0; }
-  select { font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
-  .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+  input[type=color] { width: 44px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 0; }
+  input[type=number] { font: inherit; width: 80px; padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  select { font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); max-width: 100%; }
+  .swatches { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .swatches button { width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .note { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+  #preview { width: 100%; height: 34px; display: block; border-radius: 6px; background: #000; touch-action: none; }
+  #preview.paint { height: 48px; cursor: crosshair; }
+  .clock { font-size: 44px; font-weight: 600; font-variant-numeric: tabular-nums; }
   details summary { cursor: pointer; font-weight: 600; }
-  details[open] summary { margin-bottom: 12px; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
-  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
-  .stat span { color: var(--muted); font-size: 13px; }
+  details[open] summary { margin-bottom: 8px; }
+  h3 { font-size: 13px; margin: 16px 0 4px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
   .bad { color: var(--warn); }
   .ok { color: var(--good); }
-  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .note { color: var(--muted); font-size: 13px; }
-  #log { font: 12px/1.4 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; max-height: 140px; overflow: auto; margin: 0; }
-  #strip { width: 100%; height: 14px; display: block; border-radius: 4px; background: #000; margin-top: 12px; }
-  @media (max-width: 480px) { .row { grid-template-columns: 84px 1fr 52px; } }
+  #log { font: 12px/1.4 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; max-height: 160px; overflow: auto; margin: 0; }
+  @media (max-width: 480px) { .row { grid-template-columns: 84px 1fr 48px; } }
 </style>
 </head>
 <body>
@@ -60,42 +66,110 @@
     <span id="state"><span class="dot"></span>Not connected</span>
     <button id="connect" class="primary">Connect</button>
   </header>
+  <p id="status"></p>
 
-  <p id="unsupported" class="note bad" hidden>
-    This browser has no Web Bluetooth. Use Chrome or Edge on desktop or Android,
-    and open the page from localhost or https.
-  </p>
+  <section>
+    <div class="modes" id="modes"></div>
+    <canvas id="preview" aria-label="Live view of the strip"></canvas>
 
-  <section id="scene-panel">
-    <h2>Scene</h2>
-    <div class="scenes" id="scenes"></div>
-    <div class="row">
+    <!-- Each control shows only for the modes listed in data-modes. -->
+    <div class="row" data-modes="colour paint">
       <label>Colour</label>
-      <div class="swatches" id="swatches">
-        <input type="color" id="colour" value="#ff5000" aria-label="Custom colour">
-      </div>
+      <div class="swatches" id="swatches"><input type="color" id="colour" aria-label="Custom colour"></div>
       <span></span>
     </div>
-    <div class="row">
+    <div class="row" data-modes="colour">
+      <label for="pulse">Pulse</label>
+      <div><input type="checkbox" id="pulse"></div>
+      <span></span>
+    </div>
+
+    <div class="row" data-modes="fire">
+      <label for="fire-sources">Flames</label>
+      <input type="range" id="fire-sources" min="1" max="6" step="1">
+      <output id="fire-sources-out"></output>
+    </div>
+    <div class="row" data-modes="fire">
+      <label for="fire-height">Height</label>
+      <input type="range" id="fire-height" min="0" max="100">
+      <output id="fire-height-out"></output>
+    </div>
+    <div class="row" data-modes="fire">
+      <label for="fire-palette">Colours</label>
+      <select id="fire-palette">
+        <option value="fire">Fire</option>
+        <option value="gas">Gas (blue)</option>
+        <option value="toxic">Toxic (green)</option>
+        <option value="magic">Magic (purple)</option>
+      </select>
+      <span></span>
+    </div>
+
+    <div class="controls" data-modes="audio">
+      <button id="audio-mic">Microphone</button>
+      <button id="audio-share">Tab or system audio</button>
+      <button id="audio-stop" hidden>Stop</button>
+      <span id="audio-source" class="note" style="margin:0">Pick a sound source</span>
+    </div>
+    <div class="row" data-modes="audio">
+      <label for="audio-style">Style</label>
+      <select id="audio-style">
+        <option value="spectrum">Spectrum: bass in the middle, treble at the ends</option>
+        <option value="bands">Bands: a bar per frequency band</option>
+        <option value="beat">Beat: waves on every beat</option>
+      </select>
+      <span></span>
+    </div>
+    <div class="row" data-modes="audio" data-audio="bands">
+      <label for="audio-bands">Bands</label>
+      <input type="range" id="audio-bands" min="1" max="10" step="1">
+      <output id="audio-bands-out"></output>
+    </div>
+    <div class="row" data-modes="audio">
+      <label for="audio-gain">Sensitivity</label>
+      <input type="range" id="audio-gain" min="0.25" max="3" step="0.05">
+      <output id="audio-gain-out"></output>
+    </div>
+
+    <div class="controls" data-modes="paint">
+      <button id="paint-brush" aria-pressed="true">Brush</button>
+      <button id="paint-eraser" aria-pressed="false">Eraser</button>
+      <label><input type="checkbox" id="paint-mirror"> Mirror</label>
+      <button id="paint-fill">Fill</button>
+      <button id="paint-clear">Clear</button>
+    </div>
+
+    <div data-modes="timer">
+      <div class="clock" id="timer-clock">25:00</div>
+      <div class="controls" id="timer-presets"></div>
+      <div class="controls">
+        <label>Minutes <input type="number" id="timer-minutes" min="0.5" max="600" step="0.5"></label>
+        <button id="timer-start" class="primary">Start</button>
+        <button id="timer-reset">Reset</button>
+        <label><input type="checkbox" id="timer-chime"> Chime</label>
+      </div>
+    </div>
+
+    <div class="row" data-modes="colour rainbow fire audio paint timer">
       <label for="brightness">Brightness</label>
-      <input type="range" id="brightness" min="0" max="255" value="160">
+      <input type="range" id="brightness" min="0" max="255">
       <output id="brightness-out"></output>
     </div>
-    <div class="row">
+    <div class="row" data-modes="colour rainbow fire">
       <label for="speed">Speed</label>
-      <input type="range" id="speed" min="0" max="8" step="0.25" value="1">
+      <input type="range" id="speed" min="0" max="8" step="0.25">
       <output id="speed-out"></output>
     </div>
-    <p class="note">Colour applies to Solid and Pulse. Brightness and speed apply to every scene.</p>
+
+    <p class="note" data-modes="fire audio paint timer">Runs on this page: keep it open (a background tab is fine).</p>
   </section>
 
   <section>
-    <details id="test-panel">
-      <summary>Speed test (raw pixel stream)</summary>
-      <p class="note">
-        Streams a dot that moves one LED per frame. If frames get lost the dot jumps
-        instead of gliding. Raise the rate until the strip's numbers fall behind.
-      </p>
+    <details>
+      <summary>Diagnostics</summary>
+      <h3>Speed test</h3>
+      <p class="note" style="margin-top:0">Streams a dot that moves one LED per frame; lost
+        frames make it jump. "Find the limit" raises the rate until the strip falls behind.</p>
       <div class="row">
         <label for="fps">Rate</label>
         <input type="range" id="fps" min="5" max="150" step="5" value="30">
@@ -104,48 +178,42 @@
       <div class="row">
         <label for="chunk">Chunk size</label>
         <select id="chunk">
-          <option value="56">56 px (2 writes per frame, 170 B)</option>
-          <option value="28">28 px (4 writes, 86 B)</option>
-          <option value="6">6 px (19 writes, 20 B, any MTU)</option>
+          <option value="auto">Auto (largest the link allows)</option>
+          <option value="56">56 px (2 writes per frame)</option>
+          <option value="28">28 px (4 writes)</option>
+          <option value="6">6 px (19 writes, any MTU)</option>
         </select>
         <span></span>
       </div>
       <div class="controls">
-        <button id="test-start" class="primary" disabled>Start</button>
+        <button id="test-start" disabled>Start</button>
         <button id="test-ramp" disabled>Find the limit</button>
         <button id="test-stop" disabled>Stop</button>
-        <span id="ramp-result" class="note"></span>
+        <span id="ramp-result" class="note" style="margin:0"></span>
       </div>
-      <canvas id="strip" width="112" height="1" aria-label="Preview of the frame being sent"></canvas>
       <div class="stats">
         <div class="stat"><b id="s-sent">–</b><span>sent by page (fps)</span></div>
         <div class="stat"><b id="s-late">–</b><span>skipped by page (fps)</span></div>
         <div class="stat"><b id="s-rx">–</b><span>received by strip (fps)</span></div>
         <div class="stat"><b id="s-shown">–</b><span>shown on strip (fps)</span></div>
-        <div class="stat"><b id="s-gaps">–</b><span>lost in transit (total)</span></div>
-        <div class="stat"><b id="s-over">–</b><span>replaced before shown (total)</span></div>
+        <div class="stat"><b id="s-gaps">–</b><span>lost in transit</span></div>
+        <div class="stat"><b id="s-over">–</b><span>replaced before shown</span></div>
       </div>
-    </details>
-  </section>
 
-  <section>
-    <details id="link-panel">
-      <summary>Connection</summary>
+      <h3>Connection</h3>
       <div class="stats">
         <div class="stat"><b id="l-interval">–</b><span>connection interval</span></div>
-        <div class="stat"><b id="l-mtu">–</b><span>ATT MTU (max write = MTU − 3)</span></div>
-        <div class="stat"><b id="l-dle">–</b><span>radio packet payload (bytes)</span></div>
+        <div class="stat"><b id="l-mtu">–</b><span>ATT MTU</span></div>
+        <div class="stat"><b id="l-dle">–</b><span>radio packet payload</span></div>
         <div class="stat"><b id="l-phy">–</b><span>PHY (tx / rx)</span></div>
         <div class="stat"><b id="l-latency">–</b><span>latency / timeout</span></div>
       </div>
-      <p class="note">As negotiated with this browser. Web Bluetooth can't read these, so the
-        strip reports them. The operating system picks the interval; the strip asks for 7.5–15 ms.</p>
-    </details>
-  </section>
+      <p class="note">Reported by the strip (Web Bluetooth can't read these). The operating
+        system picks the interval; the strip asks for 7.5–15 ms.</p>
 
-  <section>
-    <h2>Log</h2>
-    <pre id="log"></pre>
+      <h3>Log</h3>
+      <pre id="log"></pre>
+    </details>
   </section>
 </main>
 
@@ -158,25 +226,47 @@ const STATS   = "52eb0004-7a6f-4b1c-9c3e-6e4152434f00";
 const LINK    = "52eb0005-7a6f-4b1c-9c3e-6e4152434f00";
 const LEDS = 112;
 
-const SCENES = [
-  [0, "Off"], [1, "Solid"], [2, "Pulse"], [3, "Rainbow"],
+// [id, label, firmware scene]. Modes without a scene are rendered on this page.
+const MODES = [
+  ["off", "Off", 0], ["colour", "Colour", 1], ["rainbow", "Rainbow", 3],
+  ["fire", "Fire"], ["audio", "Audio"], ["paint", "Paint"], ["timer", "Timer"],
 ];
 const SWATCHES = ["#ff0000", "#ff8c00", "#ffd000", "#00ff00", "#00c8ff", "#0000ff", "#ff00a0", "#ffffff"];
 
 const $ = id => document.getElementById(id);
-const log = msg => {
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+let statusTimer = 0;
+function log(msg, show = true) {
   const t = new Date().toLocaleTimeString();
   $("log").textContent = `${t}  ${msg}\n` + $("log").textContent;
-};
+  if (show) {
+    $("status").textContent = msg;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { $("status").textContent = ""; }, 6000);
+  }
+}
 
 // --- Settings, remembered per browser -------------------------------------
-const settings = { scene: 3, colour: "#ff5000", brightness: 160, speed: 1 };
-try { Object.assign(settings, JSON.parse(localStorage.getItem("rebarco") || "{}")); } catch {}
-if (!SCENES.some(([id]) => id === settings.scene)) settings.scene = 3;
-const save = () => { try { localStorage.setItem("rebarco", JSON.stringify(settings)); } catch {} };
+const settings = {
+  mode: "rainbow", colour: "#ff5000", pulse: false, brightness: 160, speed: 1,
+  fireSources: 2, fireHeight: 55, firePalette: "fire",
+  audioStyle: "spectrum", audioBands: 6, audioGain: 1,
+  paintMirror: false, paint: null,
+  timerMinutes: 25, timerChime: true,
+};
+try { Object.assign(settings, JSON.parse(localStorage.getItem("rebarco.v2") || "{}")); } catch {}
+if (!MODES.some(([id]) => id === settings.mode)) settings.mode = "rainbow";
+let saveTimer = 0;
+const save = () => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { localStorage.setItem("rebarco.v2", JSON.stringify(settings)); } catch {} }, 300);
+};
+const colourRgb = () => [1, 3, 5].map(i => parseInt(settings.colour.slice(i, i + 2), 16));
+const modeInfo = id => MODES.find(([m]) => m === id);
+const isPageMode = () => modeInfo(settings.mode)?.[2] === undefined;
 
 // --- Connection -----------------------------------------------------------
-let device, chars = {};
+let device, chars = {}, attMtu = 0;
 const connected = () => !!(device && device.gatt.connected && chars.control);
 
 function setState() {
@@ -203,7 +293,7 @@ async function connect() {
   }
   try {
     device.addEventListener("gattserverdisconnected", () => {
-      chars = {}; stopTest(); setState(); log("Disconnected");
+      chars = {}; attMtu = 0; stopTest(); setState(); log("Disconnected");
     });
     log(`Connecting to ${device.name || device.id}…`);
     const server = await device.gatt.connect();
@@ -219,12 +309,11 @@ async function connect() {
       await chars.link.startNotifications();
       onLink(await chars.link.readValue());
     } catch (e) {
-      // Older firmware, or the OS still has the old service layout cached.
-      log(`No connection info (${e.message}). Turning Bluetooth off and on clears the browser's cached services.`);
+      log(`No connection info (${e.message}). Turning Bluetooth off and on clears the browser's cached services.`, false);
     }
     log("Connected");
     setState();
-    await sendControl();
+    applyMode();
   } catch (e) {
     log(`Connect failed: ${e.name}: ${e.message}`);
     if (device.gatt.connected) device.gatt.disconnect();
@@ -232,19 +321,18 @@ async function connect() {
   }
 }
 
-// --- Scene control ----------------------------------------------------------
+// --- Firmware scenes ----------------------------------------------------------
 function controlBytes() {
-  const c = settings.colour;
-  const rgb = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  let scene = modeInfo(settings.mode)?.[2] ?? 0;
+  if (scene === 1 && settings.pulse) scene = 2;
   const speed = Math.min(255, Math.round(settings.speed * 16));
-  return new Uint8Array([settings.scene, ...rgb, settings.brightness, speed]);
+  return new Uint8Array([scene, ...colourRgb(), settings.brightness, speed]);
 }
 
 // Coalesce slider drags: at most one write in flight, the newest wins.
 let controlBusy = false, controlAgain = false;
 async function sendControl() {
-  save();
-  if (!connected() || testing) return;
+  if (!connected() || testing || isPageMode()) return;
   if (controlBusy) { controlAgain = true; return; }
   controlBusy = true;
   try {
@@ -259,134 +347,498 @@ async function sendControl() {
   }
 }
 
-function buildSceneUi() {
-  const box = $("scenes");
-  for (const [id, name] of SCENES) {
-    const b = document.createElement("button");
-    b.textContent = name;
-    b.dataset.scene = id;
-    b.addEventListener("click", () => { settings.scene = id; renderScene(); sendControl(); });
-    box.append(b);
+// --- Streaming engine -----------------------------------------------------------
+// A worker paces the frames: timers in a hidden tab are throttled to 1/s,
+// timers in a worker are not, so page modes keep running in the background.
+const pacer = new Worker(URL.createObjectURL(new Blob([`
+  let iv = 0, next = 0, t = 0;
+  function loop() {
+    const now = performance.now();
+    if (now >= next) {
+      const missed = Math.floor((now - next) / iv);
+      postMessage(missed);
+      next += (missed + 1) * iv;
+    }
+    t = setTimeout(loop, Math.max(0, next - performance.now()));
   }
-  const sw = $("swatches");
-  for (const c of SWATCHES) {
-    const b = document.createElement("button");
-    b.style.background = c;
-    b.title = c;
-    b.setAttribute("aria-label", `Colour ${c}`);
-    b.addEventListener("click", () => { settings.colour = c; $("colour").value = c; sendControl(); });
-    sw.insertBefore(b, $("colour"));
-  }
-  $("colour").value = settings.colour;
-  $("colour").addEventListener("input", e => { settings.colour = e.target.value; sendControl(); });
-  $("brightness").value = settings.brightness;
-  $("brightness").addEventListener("input", e => { settings.brightness = +e.target.value; renderScene(); sendControl(); });
-  $("speed").value = settings.speed;
-  $("speed").addEventListener("input", e => { settings.speed = +e.target.value; renderScene(); sendControl(); });
-  renderScene();
+  onmessage = e => { clearTimeout(t); iv = e.data; if (iv > 0) { next = performance.now(); loop(); } };
+`], { type: "text/javascript" })));
+
+const stream = {
+  render: null,        // () => Uint8ClampedArray(336), or null when nothing changed
+  fps: 0, busy: false, raw: false, keepalive: 0,
+  seq: 0, sent: 0, skipped: 0,
+  frame: new Uint8ClampedArray(LEDS * 3),
+};
+
+function startStream(render, fps, raw = false) {
+  Object.assign(stream, { render, fps, raw, sent: 0, skipped: 0, keepalive: 0 });
+  pacer.postMessage(1000 / fps);
+}
+function stopStream() { stream.render = null; pacer.postMessage(0); }
+function setStreamFps(fps) {
+  if (stream.render && fps !== stream.fps) { stream.fps = fps; pacer.postMessage(1000 / fps); }
 }
 
-function renderScene() {
-  for (const b of $("scenes").children) b.setAttribute("aria-pressed", +b.dataset.scene === settings.scene);
-  $("brightness-out").textContent = Math.round(settings.brightness / 2.55) + " %";
-  $("speed-out").textContent = settings.speed + "×";
+pacer.onmessage = async e => {
+  if (!stream.render) return;
+  stream.skipped += e.data;
+  if (stream.busy) { stream.skipped++; return; }
+  let f = stream.render();
+  const now = performance.now();
+  // Unchanged frames are resent every 2 s, in case one got lost.
+  if (!f) {
+    if (now - stream.keepalive < 2000) return;
+    f = stream.frame;
+  }
+  stream.frame = f;
+  stream.keepalive = now;
+  drawPreview(f);
+  if (!connected()) return;
+  stream.busy = true;
+  try {
+    await sendFrame(f);
+    stream.sent++;
+  } catch (err) {
+    log(`Pixel write failed: ${err.message}`);
+  } finally {
+    stream.busy = false;
+  }
+};
+
+function chunkPx() {
+  const c = $("chunk").value;
+  if (c !== "auto") return +c;
+  // [seq, start] + 3 bytes per LED must fit a write (MTU − 3); the strip takes ≤ 244 B.
+  return attMtu ? clamp(Math.floor((Math.min(attMtu - 3, 244) - 2) / 3), 6, 80) : 56;
 }
 
-// --- Speed test -------------------------------------------------------------
-let testing = false, seq = 0, sentFrames = 0, skippedFrames = 0;
-let ramp = null;
-
-$("fps").addEventListener("input", () => { $("fps-out").textContent = $("fps").value; });
-$("fps-out").textContent = $("fps").value;
-
-function testFrame(n) {
-  // A dot with a short tail, one LED per frame; the colour changes each lap.
-  const px = new Uint8Array(LEDS * 3);
-  const head = n % LEDS;
-  const hue = Math.floor(n / LEDS) * 0.37 % 1;
-  const [r, g, b] = hsv(hue);
-  for (let k = 0; k < 6; k++) {
-    const i = (head - k + LEDS) % LEDS;
-    const f = k === 0 ? 1 : 0.35 / k;
-    px[i * 3] = r * f; px[i * 3 + 1] = g * f; px[i * 3 + 2] = b * f;
+async function sendFrame(f) {
+  const scale = stream.raw ? 1 : settings.brightness / 255;
+  const step = chunkPx(), s = stream.seq & 0xff;
+  for (let start = 0; start < LEDS; start += step) {
+    const n = Math.min(step, LEDS - start);
+    const buf = new Uint8Array(2 + n * 3);
+    buf[0] = s; buf[1] = start;
+    for (let i = 0; i < n * 3; i++) buf[2 + i] = f[start * 3 + i] * scale;
+    await chars.pixels.writeValueWithoutResponse(buf);
   }
-  return px;
+  stream.seq++;
+}
+
+// --- Preview: the strip as one row, connector end on the left ----------------------
+const canvas = $("preview");
+function sizePreview() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+  drawPreview(isPageMode() || testing ? stream.frame : null);
+}
+function drawPreview(f) {
+  const ctx = canvas.getContext("2d"), dpr = window.devicePixelRatio || 1;
+  const w = canvas.width / LEDS, h = canvas.height;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, h);
+  if (!f) {
+    ctx.fillStyle = "#999"; ctx.font = `${12 * dpr}px system-ui`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Running on the strip", canvas.width / 2, h / 2);
+    return;
+  }
+  const gap = Math.max(1, w * 0.18);
+  for (let i = 0; i < LEDS; i++) {
+    const r = f[i * 3], g = f[i * 3 + 1], b = f[i * 3 + 2];
+    ctx.fillStyle = r + g + b > 0 ? `rgb(${r},${g},${b})` : "#191919";
+    ctx.fillRect(i * w + gap / 2, h * 0.15, w - gap, h * 0.7);
+  }
+}
+window.addEventListener("resize", sizePreview);
+
+// --- Modes ------------------------------------------------------------------------
+function showControls() {
+  const m = settings.mode;
+  for (const b of $("modes").children) b.setAttribute("aria-pressed", b.dataset.mode === m);
+  for (const el of document.querySelectorAll("[data-modes]")) {
+    let on = el.dataset.modes.split(" ").includes(m);
+    if (el.dataset.audio) on = on && el.dataset.audio === settings.audioStyle;
+    el.hidden = !on;
+  }
+  // A steady colour has no speed.
+  if (m === "colour" && !settings.pulse) $("speed").closest(".row").hidden = true;
+  canvas.classList.toggle("paint", m === "paint");
+  sizePreview();
+}
+
+function applyMode() {
+  showControls();
+  if (testing) return;
+  if (isPageMode()) {
+    const m = PAGE[settings.mode];
+    m.enter?.();
+    startStream(m.render, m.fps);
+  } else {
+    stopStream();
+    drawPreview(null);
+    // A pixel write still in flight would switch the strip back to streaming.
+    const whenIdle = () => stream.busy ? setTimeout(whenIdle, 10) : sendControl();
+    whenIdle();
+  }
+}
+
+function setMode(id) {
+  if (settings.mode === id) return;
+  PAGE[settings.mode]?.leave?.();
+  settings.mode = id; save();
+  applyMode();
+}
+
+// --- Fire ---------------------------------------------------------------------------
+// Flames start at evenly spaced points and burn outwards to both sides. Each
+// side is its own little simulation, so no two flames look alike.
+const fire = { flames: [], len: 0, acc: 0, last: 0 };
+const PALETTES = {
+  fire:  h => [h * 2.2, (h - 0.35) * 1.9, (h - 0.8) * 3],
+  gas:   h => [(h - 0.8) * 3, (h - 0.35) * 1.9, h * 2.2],
+  toxic: h => [(h - 0.55) * 1.6, h * 2.2, (h - 0.8) * 3],
+  magic: h => [h * 1.8, (h - 0.8) * 3, h * 2.2],
+};
+function fireSetup() {
+  const n = settings.fireSources;
+  fire.len = Math.ceil(LEDS / (2 * n));
+  if (fire.flames.length !== 2 * n || fire.flames[0].length !== fire.len) {
+    fire.flames = Array.from({ length: 2 * n }, () => new Float32Array(fire.len));
+  }
+}
+function fireStep() {
+  const L = fire.len;
+  // Tuned on 28-LED flames; scaled so "height" means the same share of any flame.
+  const cooling = (0.035 + (1 - settings.fireHeight / 100) * 0.15) * 28 / L;
+  for (const heat of fire.flames) {
+    for (let k = 0; k < L; k++) heat[k] = Math.max(0, heat[k] - Math.random() * cooling * (1 + k / L));
+    for (let k = L - 1; k >= 2; k--) heat[k] = (heat[k - 1] + heat[k - 2] * 2) / 3;
+    if (Math.random() < 0.45) {
+      const k = Math.floor(Math.random() * 3);
+      heat[k] = Math.min(1, heat[k] + 0.4 + Math.random() * 0.4);
+    }
+  }
+}
+function renderFire() {
+  fireSetup();
+  const now = performance.now();
+  // Simulate at 50 steps/s × speed, independent of the frame rate.
+  fire.acc += Math.min(200, now - (fire.last || now)) / 20 * settings.speed;
+  fire.last = now;
+  while (fire.acc >= 1) { fireStep(); fire.acc--; }
+  const pal = PALETTES[settings.firePalette] || PALETTES.fire;
+  const n = settings.fireSources, span = LEDS / n;
+  const f = new Uint8ClampedArray(LEDS * 3);
+  for (let x = 0; x < LEDS; x++) {
+    const src = Math.min(n - 1, Math.floor(x / span));
+    const d = x + 0.5 - (src + 0.5) * span; // signed distance from the flame's start
+    const heat = fire.flames[src * 2 + (d < 0 ? 0 : 1)];
+    const k = Math.min(fire.len - 1, Math.floor(Math.abs(d)));
+    f.set(pal(heat[k]).map(v => clamp(v, 0, 1) ** 1.6 * 255), x * 3);
+  }
+  return f;
+}
+
+// --- Audio ------------------------------------------------------------------------------
+// The spectrum is split into many narrow log-spaced bands, each with its own
+// self-adjusting range, so quiet and loud passages both fill the strip.
+const SPEC = 32, F_LO = 40, F_HI = 12000;
+const audio = {
+  ctx: null, stream: null, analyser: null, bins: null,
+  floor: new Float32Array(SPEC), peak: new Float32Array(SPEC).fill(0.3), level: new Float32Array(SPEC),
+  bassAvg: 0, lastBeat: 0, hue: 0, waves: [], hold: [],
+};
+
+async function startAudio(kind) {
+  stopAudio();
+  try {
+    let s;
+    if (kind === "mic") {
+      s = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+    } else {
+      // Chrome needs video in the request; it is dropped right away.
+      s = await navigator.mediaDevices.getDisplayMedia({
+        video: true, audio: { suppressLocalAudioPlayback: false }, systemAudio: "include",
+      });
+      s.getVideoTracks().forEach(t => t.stop());
+      if (!s.getAudioTracks().length) {
+        log("No audio was shared. Pick a tab and tick \"Share tab audio\" (or \"Share system audio\").");
+        return;
+      }
+    }
+    audio.stream = s;
+    audio.ctx = new AudioContext();
+    audio.analyser = audio.ctx.createAnalyser();
+    Object.assign(audio.analyser, { fftSize: 4096, smoothingTimeConstant: 0.5, minDecibels: -85, maxDecibels: -20 });
+    audio.ctx.createMediaStreamSource(s).connect(audio.analyser);
+    audio.bins = new Uint8Array(audio.analyser.frequencyBinCount);
+    s.getAudioTracks()[0].addEventListener("ended", stopAudio);
+    const name = s.getAudioTracks()[0].label || (kind === "mic" ? "microphone" : "shared audio");
+    $("audio-source").textContent = `Listening: ${name}`;
+    $("audio-stop").hidden = false;
+  } catch (e) {
+    log(e.name === "NotAllowedError" ? "Audio permission denied or sharing cancelled." : `Audio failed: ${e.message}`);
+  }
+}
+
+function stopAudio() {
+  audio.stream?.getTracks().forEach(t => t.stop());
+  audio.ctx?.close();
+  audio.stream = audio.ctx = audio.analyser = null;
+  $("audio-source").textContent = "Pick a sound source";
+  $("audio-stop").hidden = true;
+}
+
+function analyse() {
+  const a = audio;
+  if (!a.analyser) return false;
+  a.analyser.getByteFrequencyData(a.bins);
+  const hz = a.ctx.sampleRate / a.analyser.fftSize;
+  // Each band adapts to its own range, but never below 60 % of the loudest
+  // band's: otherwise faint leakage in a silent band gets blown up to full.
+  let loudest = 0;
+  for (let b = 0; b < SPEC; b++) loudest = Math.max(loudest, a.peak[b]);
+  for (let b = 0; b < SPEC; b++) {
+    const lo = F_LO * (F_HI / F_LO) ** (b / SPEC), hi = F_LO * (F_HI / F_LO) ** ((b + 1) / SPEC);
+    const i0 = Math.max(1, Math.round(lo / hz)), i1 = Math.max(i0, Math.round(hi / hz));
+    let sum = 0;
+    for (let i = i0; i <= i1; i++) sum += a.bins[i];
+    const raw = sum / (i1 - i0 + 1) / 255;
+    a.floor[b] = raw < a.floor[b] ? raw : a.floor[b] * 0.998 + raw * 0.002;
+    a.peak[b] = raw > a.peak[b] ? raw : a.peak[b] * 0.996 + raw * 0.004;
+    const range = Math.max(0.12, a.peak[b] - a.floor[b], (loudest - a.floor[b]) * 0.6);
+    const norm = clamp((raw - a.floor[b]) / range * settings.audioGain, 0, 1);
+    a.level[b] = Math.max(norm, a.level[b] * 0.82); // fast attack, slower release
+  }
+  // Beats: the bass jumps above its recent average, at most ~3 per second.
+  const bass = (a.level[0] + a.level[1] + a.level[2] + a.level[3]) / 4;
+  const now = performance.now();
+  if (bass > a.bassAvg * 1.25 + 0.08 && bass > 0.45 && now - a.lastBeat > 300) {
+    a.lastBeat = now;
+    a.hue = (a.hue + 0.13) % 1;
+    if (settings.audioStyle === "beat" && a.waves.length < 8) a.waves.push({ r: 0, hue: a.hue, life: 1 });
+  }
+  a.bassAvg = a.bassAvg * 0.94 + bass * 0.06;
+  return true;
+}
+
+// Level at a fractional position t along the spectrum (0 = lowest band, 1 = highest).
+function levelAt(t) {
+  const x = clamp(t, 0, 1) * (SPEC - 1), i = Math.floor(x), fr = x - i;
+  return audio.level[i] * (1 - fr) + audio.level[Math.min(SPEC - 1, i + 1)] * fr;
+}
+
+function renderAudio() {
+  const f = new Uint8ClampedArray(LEDS * 3);
+  if (!analyse()) return f;
+  const a = audio, mid = LEDS / 2;
+  if (settings.audioStyle === "spectrum") {
+    // Mirrored around the middle: bass at the centre, treble at both ends.
+    for (let x = 0; x < LEDS; x++) {
+      const t = Math.abs(x + 0.5 - mid) / mid;
+      f.set(hsv(t * 0.78).map(c => c * levelAt(t) ** 1.3), x * 3);
+    }
+  } else if (settings.audioStyle === "bands") {
+    // n equal segments, low to high from left to right; each bar grows from
+    // its segment's centre. A single band is a VU meter, green to red.
+    const n = settings.audioBands, seg = LEDS / n;
+    a.hold.length = n;
+    for (let b = 0; b < n; b++) {
+      const i0 = Math.floor(b * SPEC / n), i1 = Math.max(i0 + 1, Math.floor((b + 1) * SPEC / n));
+      let lvl = 0;
+      for (let i = i0; i < i1; i++) lvl += a.level[i] / (i1 - i0);
+      a.hold[b] = Math.max(lvl, (a.hold[b] || 0) - 0.012);
+      const centre = (b + 0.5) * seg, half = seg / 2;
+      for (let x = Math.floor(b * seg); x < Math.min(LEDS, Math.ceil((b + 1) * seg)); x++) {
+        const d = Math.abs(x + 0.5 - centre) / half; // 0 at the centre, 1 at the edge
+        if (d > 1) continue;
+        const col = n > 1 ? hsv(b / n * 0.8) : d < 0.6 ? [d / 0.6 * 255, 255, 0] : [255, 255 * (1 - (d - 0.6) / 0.4), 0];
+        const v = clamp((lvl - d) * half, 0, 1) * (0.5 + 0.5 * (1 - d));
+        f.set(col.map(q => q * v), x * 3);
+        // Peak marker, falling back slowly.
+        if (a.hold[b] > 0.05 && Math.abs(d - a.hold[b]) < 0.5 / half) f.set([140, 140, 140], x * 3);
+      }
+    }
+  } else {
+    // Beat: a soft glow that follows the level, and a wave out from the middle per beat.
+    const glow = hsv(a.hue).map(c => c * (0.05 + levelAt(0.3) * 0.25));
+    for (let x = 0; x < LEDS; x++) f.set(glow, x * 3);
+    for (const w of a.waves) {
+      const c = hsv(w.hue);
+      for (let x = 0; x < LEDS; x++) {
+        const d = Math.abs(Math.abs(x + 0.5 - mid) - w.r);
+        if (d < 5) for (let ch = 0; ch < 3; ch++) f[x * 3 + ch] += c[ch] * (1 - d / 5) * w.life;
+      }
+      w.r += 1.6; w.life *= 0.975;
+    }
+    a.waves = a.waves.filter(w => w.r < mid + 5 && w.life > 0.05);
+  }
+  return f;
 }
 
 function hsv(h) {
-  const i = Math.floor(h * 6), f = h * 6 - i, q = 1 - f;
-  const v = [[1, f, 0], [q, 1, 0], [0, 1, f], [0, q, 1], [f, 0, 1], [1, 0, q]][i % 6];
+  const i = Math.floor(h * 6), f = h * 6 - i;
+  const v = [[1, f, 0], [1 - f, 1, 0], [0, 1, f], [0, 1 - f, 1], [f, 0, 1], [1, 0, 1 - f]][((i % 6) + 6) % 6];
   return v.map(x => Math.round(x * 255));
 }
 
-function preview(px) {
-  const ctx = $("strip").getContext("2d");
-  const img = ctx.createImageData(LEDS, 1);
-  for (let i = 0; i < LEDS; i++) {
-    img.data.set([px[i * 3], px[i * 3 + 1], px[i * 3 + 2], 255], i * 4);
-  }
-  ctx.putImageData(img, 0, 0);
+// --- Paint --------------------------------------------------------------------------------
+const paint = { buf: new Uint8ClampedArray(LEDS * 3), dirty: true, eraser: false, down: false, last: null };
+if (Array.isArray(settings.paint) && settings.paint.length === LEDS * 3) paint.buf.set(settings.paint);
+
+function paintCell(x) {
+  if (x < 0 || x >= LEDS) return;
+  const c = paint.eraser ? [0, 0, 0] : colourRgb();
+  paint.buf.set(c, x * 3);
+  if (settings.paintMirror) paint.buf.set(c, (LEDS - 1 - x) * 3);
+  paint.dirty = true;
+}
+// Paint every LED between the last pointer position and this one, so fast drags leave no gaps.
+function paintTo(ev) {
+  const r = canvas.getBoundingClientRect();
+  const x = clamp(Math.floor((ev.clientX - r.left) / r.width * LEDS), 0, LEDS - 1);
+  const x0 = paint.last ?? x;
+  for (let i = Math.min(x0, x); i <= Math.max(x0, x); i++) paintCell(i);
+  paint.last = x;
+}
+canvas.addEventListener("pointerdown", e => {
+  if (settings.mode !== "paint") return;
+  paint.down = true; paint.last = null; canvas.setPointerCapture(e.pointerId); paintTo(e);
+});
+canvas.addEventListener("pointermove", e => { if (paint.down) paintTo(e); });
+canvas.addEventListener("pointerup", () => {
+  if (!paint.down) return;
+  paint.down = false;
+  settings.paint = Array.from(paint.buf); save();
+});
+function renderPaint() {
+  if (!paint.dirty) return null;
+  paint.dirty = false;
+  return new Uint8ClampedArray(paint.buf);
 }
 
-async function sendFrame(px, chunkPx) {
-  const s = seq & 0xff;
-  for (let start = 0; start < LEDS; start += chunkPx) {
-    const n = Math.min(chunkPx, LEDS - start);
-    const buf = new Uint8Array(2 + n * 3);
-    buf[0] = s; buf[1] = start;
-    buf.set(px.subarray(start * 3, (start + n) * 3), 2);
-    await chars.pixels.writeValueWithoutResponse(buf);
+// --- Timer ---------------------------------------------------------------------------------
+const timer = { total: 0, endAt: 0, left: 0, running: false, done: false, doneAt: 0, ctx: null };
+
+function timerReset() {
+  timer.total = timer.left = settings.timerMinutes * 60000;
+  timer.running = false; timer.done = false;
+  updateTimerUi();
+}
+function timerToggle() {
+  if (timer.done) timerReset();
+  if (timer.running) {
+    timer.left = Math.max(0, timer.endAt - Date.now());
+    timer.running = false;
+  } else {
+    if (!timer.left) timerReset();
+    timer.endAt = Date.now() + timer.left;
+    timer.running = true;
+    // Create the audio context on this click so the chime may play later.
+    if (settings.timerChime && !timer.ctx) timer.ctx = new AudioContext();
   }
-  seq++;
+  updateTimerUi();
+}
+// Also checked once a second, so the chime sounds even in another mode.
+setInterval(() => { if (timer.running) timerRemaining(); }, 1000);
+function timerRemaining() {
+  if (!timer.running) return timer.left;
+  const left = timer.endAt - Date.now();
+  if (left > 0) return left;
+  timer.running = false; timer.done = true; timer.doneAt = Date.now(); timer.left = 0;
+  if (settings.timerChime) chime();
+  log("Timer finished");
+  updateTimerUi();
+  return 0;
+}
+function updateTimerUi() {
+  const left = timer.running ? Math.max(0, timer.endAt - Date.now()) : timer.left;
+  const s = Math.ceil(left / 1000);
+  const txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  $("timer-clock").textContent = timer.done ? "Done" : txt;
+  $("timer-start").textContent = timer.running ? "Pause" : timer.done ? "Start again" : left < timer.total ? "Resume" : "Start";
+  document.title = timer.running || timer.done ? `${timer.done ? "Done" : txt} · ReBarco` : "ReBarco";
+}
+function chime() {
+  const ctx = timer.ctx;
+  if (!ctx) return;
+  [0, 0.35, 0.7].forEach(t => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+    const at = ctx.currentTime + t;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.25, at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+    o.start(at); o.stop(at + 0.32);
+  });
+}
+function renderTimer() {
+  const left = timerRemaining();
+  updateTimerUi();
+  const f = new Uint8ClampedArray(LEDS * 3);
+  if (timer.done) {
+    // Gentle 1 Hz red pulse, well below flicker-risk rates.
+    const t = (Date.now() - timer.doneAt) / 1000;
+    const v = 0.25 + 0.75 * (0.5 - 0.5 * Math.cos(t * 2 * Math.PI));
+    for (let i = 0; i < LEDS; i++) f.set([255 * v, 0, 0], i * 3);
+    return f;
+  }
+  const frac = timer.total ? left / timer.total : 0;
+  // Green (plenty) → yellow → red (almost up). The bar shrinks towards the middle.
+  const c = frac > 0.5 ? [255 * (1 - frac) * 2, 255, 0] : [255, 255 * Math.max(0, frac - 0.1) / 0.4, 0];
+  const half = LEDS / 2, reach = frac * half;
+  const dim = !timer.running && left < timer.total ? 0.35 : 1; // paused
+  for (let x = 0; x < LEDS; x++) {
+    const v = clamp(reach - Math.abs(x + 0.5 - half) + 0.5, 0, 1) * dim;
+    f.set(c.map(q => q * v), x * 3);
+  }
+  return f;
 }
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// --- Page modes -------------------------------------------------------------------------------
+const PAGE = {
+  fire: { render: renderFire, fps: 50, enter: () => { fire.last = 0; } },
+  audio: { render: renderAudio, fps: 60, leave: stopAudio },
+  paint: { render: renderPaint, fps: 30, enter: () => { paint.dirty = true; } },
+  timer: { render: renderTimer, fps: 25 },
+};
 
-async function runTest() {
-  testing = true; setState();
-  seq = 0; sentFrames = 0; skippedFrames = 0; snaps = [];
+// --- Speed test -----------------------------------------------------------------------------
+let testing = false, ramp = null;
+$("fps").addEventListener("input", () => { $("fps-out").textContent = $("fps").value; setStreamFps(+$("fps").value); });
+$("fps-out").textContent = $("fps").value;
+
+function testFrame() {
+  // A dot with a short tail, one LED per frame; the colour changes each lap.
+  const n = stream.seq, f = new Uint8ClampedArray(LEDS * 3);
+  const head = n % LEDS, c = hsv(Math.floor(n / LEDS) * 0.37 % 1);
+  for (let k = 0; k < 6; k++) f.set(c.map(x => x * (k === 0 ? 1 : 0.35 / k)), ((head - k + LEDS) % LEDS) * 3);
+  return f;
+}
+
+async function startTest() {
+  if (testing || !connected()) return;
+  PAGE[settings.mode]?.leave?.();
+  testing = true; snaps = []; setState();
   await chars.stats.writeValueWithResponse(new Uint8Array([0])); // reset counters
-  const chunkPx = +$("chunk").value;
-  let next = performance.now();
-  while (testing && connected()) {
-    const interval = 1000 / +$("fps").value;
-    const wait = next - performance.now();
-    if (wait > 0) await sleep(wait);
-    const px = testFrame(seq);
-    try {
-      await sendFrame(px, chunkPx);
-      sentFrames++;
-    } catch (e) {
-      log(`Pixel write failed: ${e.message}`);
-      break;
-    }
-    preview(px);
-    next += interval;
-    const now = performance.now();
-    if (now - next > interval) {
-      // Couldn't keep up: skip the missed slots instead of bursting.
-      const missed = Math.floor((now - next) / interval);
-      skippedFrames += missed;
-      next += missed * interval;
-    }
-  }
-  testing = false; setState();
+  stream.seq = 0;
+  startStream(testFrame, +$("fps").value, true);
 }
-
-function startTest() { if (!testing && connected()) runTest(); }
 
 function stopTest() {
-  const was = testing;
-  testing = false;
-  ramp = null;
+  if (!testing) return;
+  testing = false; ramp = null;
+  stopStream();
   setState();
-  // Hand the strip back to the scene.
-  if (was) setTimeout(sendControl, 100);
+  setTimeout(applyMode, 100); // back to the selected mode
 }
 
-// Ramp: +5 fps every 3 s while the whole chain keeps up.
-// Each step is judged on its totals, not on a 0.5 s rate: at low rates one
-// frame in flight between two counter readings already looks like 10 % loss.
+// Ramp: +5 fps every 3 s while the whole chain keeps up. Each step is judged
+// on its totals: at low rates one frame in flight already looks like 10 % loss.
 const STEP_MS = 3000;
 function startRamp() {
   $("fps").value = 10; $("fps-out").textContent = "10";
@@ -399,18 +851,15 @@ function rampStep(snap) {
   if (!ramp.start) { ramp.start = snap; return; }
   if (snap.t - ramp.start.t < STEP_MS) return;
   const a = ramp.start, d = k => snap[k] - a[k];
-  const dt = (snap.t - a.t) / 1000;
-  const target = +$("fps").value;
-  // Tolerate a couple of frames in flight between page and strip.
+  const dt = (snap.t - a.t) / 1000, target = +$("fps").value;
   const keptUp = d("skipped") <= 1 && d("sent") / dt >= 0.9 * target;
   const arrived = d("gaps") === 0 && d("rx") >= d("sent") - 2;
   const shown = d("over") === 0 && d("shown") >= d("rx") - 2;
-  const ok = keptUp && arrived && shown;
-  if (!ok) {
+  if (!(keptUp && arrived && shown)) {
     const why = !keptUp ? "page/radio couldn't send fast enough"
       : !arrived ? "frames lost in transit" : "strip didn't show every frame";
     log(`Step ${target} fps failed: ${why} (sent ${d("sent")}, skipped ${d("skipped")}, ` +
-        `received ${d("rx")}, lost ${d("gaps")}, shown ${d("shown")}, replaced ${d("over")})`);
+        `received ${d("rx")}, lost ${d("gaps")}, shown ${d("shown")}, replaced ${d("over")})`, false);
     ramp.start = snap;
     if (++ramp.misses >= 2) finishRamp(`${why} at ${target} fps`);
     return;
@@ -418,69 +867,148 @@ function rampStep(snap) {
   ramp.best = target; ramp.misses = 0;
   if (target >= +$("fps").max) return finishRamp("reached the maximum");
   $("fps").value = target + 5; $("fps-out").textContent = target + 5;
+  setStreamFps(target + 5);
   ramp.start = snap;
 }
 
 function finishRamp(why) {
   const best = ramp.best;
   $("ramp-result").textContent = `Limit ≈ ${best} fps (${why}).`;
-  log(`Speed test: ${best} fps sustained, ${why}, chunk ${$("chunk").value} px`);
+  log(`Speed test: ${best} fps sustained, ${why}, chunk ${chunkPx()} px`, false);
   $("fps").value = best || 10; $("fps-out").textContent = $("fps").value;
   stopTest();
 }
 
-// --- Stats from the strip ---------------------------------------------------
-// Counter snapshots (strip counters plus the page's own at the same moment).
-// Rates are shown over the last ~2.5 s to smooth out frames in flight.
+// --- Stats and link parameters from the strip ----------------------------------------------
+// Snapshots of the strip's counters plus the page's own at the same moment;
+// rates are shown over the last ~2.5 s to smooth out frames in flight.
 let snaps = [];
 function onStats(view) {
   const [rx, gaps, shown, over] = [0, 1, 2, 3].map(i => view.getUint32(i * 4, true));
   if (!testing) { snaps = []; return; }
-  const snap = { t: performance.now(), rx, gaps, shown, over, sent: sentFrames, skipped: skippedFrames };
+  const snap = { t: performance.now(), rx, gaps, shown, over, sent: stream.sent, skipped: stream.skipped };
   snaps.push(snap);
   if (snaps.length > 6) snaps.shift();
   if (ramp) rampStep(snap);
   if (snaps.length < 2) return;
   const a = snaps[0], dt = (snap.t - a.t) / 1000, rate = k => (snap[k] - a[k]) / dt;
-  const sent = rate("sent"), r = { sent, late: rate("skipped"), rx: rate("rx"), shown: rate("shown") };
-  const target = +$("fps").value;
-  const fmt = (id, val, good) => {
-    $(id).textContent = val.toFixed(1);
-    $(id).className = good ? "ok" : "bad";
-  };
-  fmt("s-sent", r.sent, r.sent >= 0.9 * target);
-  fmt("s-late", r.late, r.late < 0.5);
-  fmt("s-rx", r.rx, r.rx >= 0.9 * sent);
-  fmt("s-shown", r.shown, r.shown >= 0.9 * sent);
+  const sent = rate("sent"), target = +$("fps").value;
+  const fmt = (id, val, good) => { $(id).textContent = val.toFixed(1); $(id).className = good ? "ok" : "bad"; };
+  fmt("s-sent", sent, sent >= 0.9 * target);
+  fmt("s-late", rate("skipped"), rate("skipped") < 0.5);
+  fmt("s-rx", rate("rx"), rate("rx") >= 0.9 * sent);
+  fmt("s-shown", rate("shown"), rate("shown") >= 0.9 * sent);
   $("s-gaps").textContent = gaps; $("s-gaps").className = gaps ? "bad" : "ok";
   $("s-over").textContent = over; $("s-over").className = over ? "bad" : "ok";
 }
 
-// --- Link parameters reported by the strip -----------------------------------
 function onLink(view) {
   if (view.byteLength < 14) return;
   const interval = view.getUint32(0, true) / 1000;
-  const mtu = view.getUint16(8, true);
+  attMtu = view.getUint16(8, true);
   const phy = p => ({ 1: "1M", 2: "2M", 3: "Coded" })[p] || p;
   $("l-interval").textContent = interval ? `${interval} ms` : "–";
-  $("l-mtu").textContent = mtu || "–";
-  $("l-dle").textContent = view.getUint16(12, true);
+  $("l-mtu").textContent = attMtu || "–";
+  $("l-dle").textContent = `${view.getUint16(12, true)} B`;
   $("l-phy").textContent = `${phy(view.getUint8(10))} / ${phy(view.getUint8(11))}`;
   $("l-latency").textContent = `${view.getUint16(4, true)} / ${view.getUint16(6, true)} ms`;
-  // A 56 px chunk is 170 bytes and needs MTU ≥ 173.
-  if (mtu && mtu < 173) log(`ATT MTU is ${mtu}: use a smaller chunk size (max ${Math.floor((mtu - 5) / 3)} px).`);
 }
 
-// --- Wire up ------------------------------------------------------------------
-if (!navigator.bluetooth) {
-  $("unsupported").hidden = false;
-  $("connect").disabled = true;
+// --- UI wiring -------------------------------------------------------------------------------------
+function slider(id, key, fmt, onChange) {
+  const el = $(id), out = $(`${id}-out`);
+  el.value = settings[key];
+  const show = () => { if (out) out.textContent = fmt(settings[key]); };
+  el.addEventListener("input", () => { settings[key] = +el.value; show(); save(); onChange?.(); });
+  show();
 }
-$("connect").addEventListener("click", connect);
-$("test-start").addEventListener("click", startTest);
-$("test-ramp").addEventListener("click", startRamp);
-$("test-stop").addEventListener("click", stopTest);
-buildSceneUi();
+function select(id, key, onChange) {
+  const el = $(id);
+  el.value = settings[key];
+  el.addEventListener("change", () => { settings[key] = el.value; save(); onChange?.(); });
+}
+function check(id, key, onChange) {
+  const el = $(id);
+  el.checked = settings[key];
+  el.addEventListener("change", () => { settings[key] = el.checked; save(); onChange?.(); });
+}
+
+function buildUi() {
+  for (const [id, name] of MODES) {
+    const b = document.createElement("button");
+    b.textContent = name; b.dataset.mode = id;
+    b.addEventListener("click", () => setMode(id));
+    $("modes").append(b);
+  }
+  const setColour = c => { settings.colour = c; $("colour").value = c; save(); sendControl(); };
+  for (const c of SWATCHES) {
+    const b = document.createElement("button");
+    b.style.background = c; b.title = c; b.setAttribute("aria-label", `Colour ${c}`);
+    b.addEventListener("click", () => setColour(c));
+    $("swatches").insertBefore(b, $("colour"));
+  }
+  $("colour").value = settings.colour;
+  $("colour").addEventListener("input", e => setColour(e.target.value));
+  check("pulse", "pulse", () => { showControls(); sendControl(); });
+
+  slider("brightness", "brightness", v => Math.round(v / 2.55) + " %", () => { sendControl(); paint.dirty = true; });
+  slider("speed", "speed", v => v + "×", sendControl);
+  slider("fire-sources", "fireSources", v => v);
+  slider("fire-height", "fireHeight", v => v + " %");
+  select("fire-palette", "firePalette");
+  select("audio-style", "audioStyle", showControls);
+  slider("audio-bands", "audioBands", v => v);
+  slider("audio-gain", "audioGain", v => v.toFixed(2) + "×");
+  check("paint-mirror", "paintMirror");
+  check("timer-chime", "timerChime");
+
+  $("audio-mic").addEventListener("click", () => startAudio("mic"));
+  $("audio-share").addEventListener("click", () => startAudio("share"));
+  $("audio-stop").addEventListener("click", stopAudio);
+
+  const tool = eraser => {
+    paint.eraser = eraser;
+    $("paint-brush").setAttribute("aria-pressed", !eraser);
+    $("paint-eraser").setAttribute("aria-pressed", eraser);
+  };
+  $("paint-brush").addEventListener("click", () => tool(false));
+  $("paint-eraser").addEventListener("click", () => tool(true));
+  const storePaint = () => { paint.dirty = true; settings.paint = Array.from(paint.buf); save(); };
+  $("paint-fill").addEventListener("click", () => {
+    const c = colourRgb();
+    for (let i = 0; i < LEDS; i++) paint.buf.set(c, i * 3);
+    storePaint();
+  });
+  $("paint-clear").addEventListener("click", () => { paint.buf.fill(0); storePaint(); });
+
+  for (const m of [5, 10, 25, 50]) {
+    const b = document.createElement("button");
+    b.textContent = `${m} min`;
+    b.addEventListener("click", () => { settings.timerMinutes = m; $("timer-minutes").value = m; save(); timerReset(); });
+    $("timer-presets").append(b);
+  }
+  $("timer-minutes").value = settings.timerMinutes;
+  $("timer-minutes").addEventListener("change", e => {
+    settings.timerMinutes = clamp(+e.target.value || 1, 0.5, 600); save();
+    if (!timer.running) timerReset();
+  });
+  $("timer-start").addEventListener("click", timerToggle);
+  $("timer-reset").addEventListener("click", timerReset);
+  timerReset();
+
+  $("connect").addEventListener("click", connect);
+  $("test-start").addEventListener("click", startTest);
+  $("test-ramp").addEventListener("click", startRamp);
+  $("test-stop").addEventListener("click", stopTest);
+}
+
+buildUi();
+if (!navigator.bluetooth) {
+  $("connect").disabled = true;
+  $("status").textContent = "This browser has no Web Bluetooth. Use Chrome or Edge on desktop or Android, from localhost or https.";
+  $("status").className = "bad";
+}
+applyMode();
 setState();
 </script>
 </body>
