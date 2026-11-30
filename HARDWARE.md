@@ -11,7 +11,7 @@ There is no schematic or datasheet. Everything here comes from:
    local checkout `../Rebarco`, commit `89fb362`, ESP-IDF 5.4). Its README calls
    the project a *"Revival of the Bastli Barco LED Strips"*. The repo contains
    only firmware: no KiCad files, photos or pinout.
-2. **Probing the board over USB** (esptool and probe-rs, 2026-11-29).
+2. **Probing the board over USB** (esptool and probe-rs).
 3. **Running the Rust firmware** in this repo on the board.
 
 Confidence labels used below:
@@ -30,7 +30,6 @@ Confidence labels used below:
 | PSRAM | none | Confirmed |
 | Crystal | 40 MHz | Confirmed |
 | USB | ESP32-C6 native USB-Serial/JTAG (`303a:1001`) shows up as `/dev/cu.usbmodem*` and as an `EspJtag` probe in probe-rs | Confirmed |
-| MAC | f0:f5:bd:26:0e:5c (this unit) | Confirmed |
 
 ## Pin map
 
@@ -73,6 +72,7 @@ the board must have external pull-ups, with the switch pulling to GND
 | Direction control | C used `UART_MODE_RS485_COLLISION_DETECT` with RTS on GPIO20. The Rust firmware simply holds GPIO20 high (transmit enabled) the whole time. | Confirmed working: holding GPIO20 high drives the strip. Whether /RE is tied to DE is still unknown. |
 | Transceiver part | unknown | — |
 | Connector / cable pinout | unknown | — |
+| Strip power | 50 W supply, plenty for full white | Confirmed |
 
 ### Frame format
 
@@ -88,19 +88,22 @@ the board must have external pull-ups, with the switch pulling to GND
 - **112 pixels** per strip, 3 channels each, 8 bits per channel (from code).
 - **Channel order R, G, B** (confirmed).
 - **Value range**: the C test pattern only went up to `2 × 111 = 222`, and the
-  MQTT mode used the full 0–255. So 0–255 should be valid. Whether the strip
-  applies its own gamma is unknown.
+  MQTT mode used the full 0–255. The Rust firmware uses the full 0–255
+  (confirmed working).
 - **Pixel 0** is the first triplet after the sync pattern. It is at the
-  **connector end** of the strip (confirmed: the gradient ramps up from the
-  connector).
-- **Low end cut-off**: with the gradient scaled to half brightness, the first
+  **connector end** of the strip (confirmed with a gradient test pattern).
+- **Geometry**: one straight row of 112 evenly spaced LEDs, pixel order =
+  physical order. Inside, it's built from four 28-LED segments; the gaps
+  between them are only visible from the back (confirmed).
+- **Low end cut-off**: with a gradient test pattern at half brightness, the first
   ~8 pixels (values 0–7) look black. So the strip shows nothing visible below
   roughly 8/255, which suggests linear PWM with no gamma in the strip
   (confirmed by eye, threshold approximate).
 - **Refresh**: the C firmware sent the test pattern every 500 ms, and in MQTT
   mode only when the colour changed. So the strip latches and holds a frame;
   it doesn't need a continuous stream (from code). The Rust firmware sends at
-  50 fps.
+  50 fps, and in Web mode whenever a streamed frame arrives (about 70 fps
+  works, confirmed).
 - **Addressing**: there's no address byte, so every strip on the bus shows the
   same frame. The C README mentions an older Bastli UDP protocol that may have
   used several strips, and suggests using the rotary switch as an address. How
@@ -108,13 +111,13 @@ the board must have external pull-ups, with the switch pulling to GND
 
 ## Keyboard: M-VAVE SMK25II over BLE
 
-Measured with this firmware (2026-11-29), not taken from KEYBOARD_IFACE.md.
+Measured with this firmware.
 
 | Item | Value |
 |---|---|
 | GATT Device Name | `SMK25II` (not in the advertisement; found via the BLE-MIDI service UUID) |
 | Pairing / bonding | not needed for MIDI notifications |
-| Battery | standard Battery service, read 35 % on first try |
+| Battery | standard Battery service (level readable); shown on the strip on connect |
 
 GATT table:
 
@@ -136,11 +139,12 @@ MIDI it sends over BLE with its current preset:
 | Control | Message |
 |---|---|
 | Keys | Note on/off, channel 1 (48–72 seen). Velocity: median ~68, 90 % ≤ 99, max 125 |
-| Pads | Note on/off, channel 10. Two 2×4 blocks, bottom row first: left 36–39 (bottom) / 40–43 (top), right 44–47 / 48–51 |
+| Pads | Note on/off, channel 10. Two 2×4 blocks, bottom row first: left 36–39 (bottom) / 40–43 (top), right 44–47 / 48–51. Exception: the bottom-right pad sends 43, the same as top pad 4 (set by the keyboard preset) |
 | Pad pressure | Channel aftertouch, channel 10 |
 | Mod wheel | CC1, channel 1 |
 | Pitch bend | Pitch bend, channel 1 |
-| Knobs, Play/Stop/Rec, preset buttons | nothing |
+| Knobs | Control change, channel 1, absolute 0–127. CC30, CC36 and CC37 seen so far |
+| Play/Stop/Rec, preset buttons | nothing |
 
 Pad LEDs (turquoise top row, purple bottom row by default) do **not** react
 to incoming MIDI notes: note on/off on channel 10 (velocity 127 and 20) and on
@@ -157,7 +161,7 @@ preset and only change via flash writes on `AE41`.
   flash, is in `backup/flash-before-rust-8MB.bin` (gitignored). To restore it:
 
   ```bash
-  esptool --port /dev/cu.usbmodem11301 write-flash 0 backup/flash-before-rust-8MB.bin
+  esptool --port /dev/cu.usbmodem* write-flash 0 backup/flash-before-rust-8MB.bin
   ```
 
 ## Observed quirks
@@ -171,8 +175,7 @@ preset and only change via flash writes on `AE41`.
 1. Is /RE tied to DE? (DE active-high is confirmed.) Check with a scope on
    GPIO20 and the A/B lines.
 2. Is the line terminated and biased on the controller board?
-3. Strip power: **50 W supply**, plenty for full white (confirmed).
-4. Connector pinout between controller and strip.
-5. Maximum frame rate the strip accepts, and whether it needs an idle gap
-   between frames.
-6. How multiple strips were addressed (if at all) in the original Bastli setup.
+3. Connector pinout between controller and strip.
+4. Maximum frame rate the strip accepts (about 70 fps is fine), and whether
+   it needs an idle gap between frames.
+5. How multiple strips were addressed (if at all) in the original Bastli setup.

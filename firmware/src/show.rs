@@ -27,8 +27,8 @@
 //!   follows velocity. Firmer hits (velocity > 70) also throw out a ripple,
 //!   brighter and faster the harder you hit.
 //! - **Pads** (notes 36–51 on MIDI channel 10):
-//!   - Bottom row: pad n (from the left) owns section n of the strip, half
-//!     an arm each (pad 1 at the connector). A hit lights the section and
+//!   - Bottom row: pad n (from the left) owns section n of the strip, an
+//!     eighth (14 LEDs) each (pad 1 at the connector). A hit lights the section and
 //!     throws a ripple from it.
 //!   - Pad pressure (channel aftertouch) holds or swells that section.
 //!   - Top row: whole-strip scenes, left to right: red, amber, green, cyan
@@ -235,7 +235,7 @@ impl Show {
                 if top {
                     self.fire_scene(col, note);
                 } else {
-                    // Bottom row: pad n lights section n (half an arm, 14 px).
+                    // Bottom row: pad n lights section n (an eighth of the strip, 14 px).
                     let lvl = vel_level(vel);
                     let hue = self.hue_offset.wrapping_add(160).wrapping_add(col * 14);
                     let colour = hsv(hue, 255, 255);

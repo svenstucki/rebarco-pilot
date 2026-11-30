@@ -6,6 +6,10 @@ M-VAVE SMK25II) and turns what you play into light, or serves a Web Bluetooth
 control page ([web/index.html](web/index.html)). It also has a few stand-alone
 demo animations.
 
+It's a Rust rewrite of [dmugioiu/ReBarco](https://github.com/dmugioiu/ReBarco),
+the original ESP-IDF firmware for these strips (controlled over Wi-Fi and
+MQTT). The pin map and the strip protocol come from there.
+
 - [HARDWARE.md](HARDWARE.md): pin map, RS485 link and frame format, the
   keyboard's BLE interface as measured, open questions.
 - [firmware/src/show.rs](firmware/src/show.rs): what each keyboard control
@@ -31,14 +35,8 @@ stays connected; Web mode drops it and waits for the browser instead.
 The strip advertises as **ReBarco** and runs a GATT server (protocol in
 [firmware/src/web.rs](firmware/src/web.rs)). Open
 [web/index.html](web/index.html) in Chrome or Edge (desktop or Android;
-Safari and iOS have no Web Bluetooth). It has to be served from `localhost`
-or `https`:
-
-```bash
-cd web && python3 -m http.server 8000
-```
-
-Then open http://localhost:8000 and connect. Modes:
+Safari and iOS have no Web Bluetooth), straight from the file system, and
+connect. Modes:
 
 - **Off, Colour (steady or pulsing), Rainbow:** run on the strip itself and
   keep going when the page is closed.
